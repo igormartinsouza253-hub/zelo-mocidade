@@ -1,12 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, Users, Calendar, StickyNote, ArrowLeft } from "lucide-react";
+import { toast } from "sonner";
+import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { buildIlikePattern } from "@/lib/search";
+import { stripHtml } from "@/lib/note-content";
 
 interface MembroResult {
   id: string;
@@ -30,53 +34,61 @@ interface NotaResult {
 export default function Busca() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const initialQuery = searchParams.get("q") ?? "";
+  const { activeGroupId, loading: groupLoading } = useActiveGroup();
+  const urlQuery = searchParams.get("q")?.trim() ?? "";
 
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(urlQuery);
   const [membros, setMembros] = useState<MembroResult[]>([]);
   const [reunioes, setReunioes] = useState<ReuniaoResult[]>([]);
   const [notas, setNotas] = useState<NotaResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasSearched, setHasSearched] = useState(!!initialQuery);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
-  useEffect(() => {
-    if (initialQuery) {
-      void performSearch(initialQuery);
+  const performSearch = useCallback(async (term: string, groupId: string) => {
+    const requestSeq = ++requestSeqRef.current;
+    const pattern = buildIlikePattern(term);
+
+    setMembros([]);
+    setReunioes([]);
+    setNotas([]);
+    setError(null);
+    if (!pattern) {
+      setHasSearched(true);
+      setIsLoading(false);
+      return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const performSearch = async (term: string) => {
-    const value = term.trim();
-    if (!value) return;
 
     setIsLoading(true);
     setHasSearched(true);
 
     try {
-      const pattern = `%${value}%`;
-
       const [membrosResp, reunioesResp, notasResp] = await Promise.all([
         supabase
           .from("membros")
           .select("id, nome, faixa_etaria, telefone")
-          .or(
-            `nome.ilike.${pattern},telefone.ilike.${pattern},faixa_etaria.ilike.${pattern}`,
-          )
+          .eq("group_id", groupId)
+          .or(`nome.ilike.${pattern},telefone.ilike.${pattern},faixa_etaria.ilike.${pattern}`)
           .limit(30),
         supabase
           .from("reunioes")
           .select("id, data, tema")
-          .or(`tema.ilike.${pattern}`)
+          .eq("group_id", groupId)
+          .ilike("tema", pattern)
           .order("data", { ascending: false })
           .limit(30),
         supabase
           .from("notas")
           .select("id, conteudo, created_at")
-          .or(`conteudo.ilike.${pattern}`)
+          .eq("group_id", groupId)
+          .ilike("conteudo", pattern)
           .order("created_at", { ascending: false })
           .limit(30),
       ]);
+
+      // Uma resposta atrasada do grupo anterior não pode sobrescrever a busca atual.
+      if (requestSeq !== requestSeqRef.current) return;
 
       if (membrosResp.error) throw membrosResp.error;
       if (reunioesResp.error) throw reunioesResp.error;
@@ -85,25 +97,60 @@ export default function Busca() {
       setMembros((membrosResp.data as MembroResult[]) ?? []);
       setReunioes((reunioesResp.data as ReuniaoResult[]) ?? []);
       setNotas((notasResp.data as NotaResult[]) ?? []);
-    } catch (error) {
-      console.error("Erro ao buscar dados:", error);
+    } catch (searchError) {
+      if (requestSeq !== requestSeqRef.current) return;
+      console.error("Erro ao buscar dados:", searchError);
+      setError("Não foi possível concluir a busca. Tente novamente.");
+      toast.error("Não foi possível concluir a busca.");
     } finally {
-      setIsLoading(false);
+      if (requestSeq === requestSeqRef.current) setIsLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    setQuery(urlQuery);
+
+    if (!urlQuery) {
+      requestSeqRef.current += 1;
+      setMembros([]);
+      setReunioes([]);
+      setNotas([]);
+      setHasSearched(false);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    if (!activeGroupId) {
+      // Sem grupo ativo não há escopo válido: invalida qualquer busca anterior.
+      requestSeqRef.current += 1;
+      setMembros([]);
+      setReunioes([]);
+      setNotas([]);
+      setHasSearched(false);
+      setError(null);
+      setIsLoading(false);
+      return;
+    }
+
+    void performSearch(urlQuery, activeGroupId);
+  }, [urlQuery, activeGroupId, performSearch]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const value = query.trim();
+    if (!value) return;
+
+    if (value === urlQuery) {
+      if (activeGroupId) void performSearch(value, activeGroupId);
+      return;
+    }
+
     setSearchParams((prev) => {
       const params = new URLSearchParams(prev);
-      if (query.trim()) {
-        params.set("q", query.trim());
-      } else {
-        params.delete("q");
-      }
+      params.set("q", value);
       return params;
     });
-    void performSearch(query);
   };
 
   const formatDate = (date: string) => {
@@ -112,13 +159,12 @@ export default function Busca() {
   };
 
   const getNotaPreview = (html: string) => {
-    const temp = document.createElement("div");
-    temp.innerHTML = html;
-    const text = (temp.textContent || temp.innerText || "").trim();
+    const text = stripHtml(html);
     return text.length > 140 ? text.slice(0, 140) + "…" : text || "(Sem conteúdo)";
   };
 
   const totalResultados = membros.length + reunioes.length + notas.length;
+  const waitingForGroup = Boolean(urlQuery) && !activeGroupId && groupLoading;
 
   return (
     <div className="max-w-5xl mx-auto flex flex-col gap-4 md:gap-6">
@@ -140,7 +186,7 @@ export default function Busca() {
             {/* Título já é exibido na barra superior */}
             <p className="text-lg md:text-2xl font-semibold text-foreground">Busca global</p>
             <p className="text-xs md:text-sm text-muted-foreground">
-              Encontre rapidamente membros, reuniões e notas pelo termo digitado.
+              Encontre rapidamente membros, reuniões e notas do grupo ativo.
             </p>
           </div>
         </div>
@@ -162,13 +208,27 @@ export default function Busca() {
               {isLoading ? "Buscando..." : "Buscar"}
             </Button>
           </form>
-          {hasSearched && !isLoading && (
+          {error && (
+            <p role="alert" className="mt-3 text-xs md:text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {!error && !activeGroupId && !groupLoading && (
+            <p className="mt-3 text-xs md:text-sm text-muted-foreground">
+              Selecione ou entre em um grupo para buscar.
+            </p>
+          )}
+          {!error && waitingForGroup && (
+            <p className="mt-3 text-xs md:text-sm text-muted-foreground">Carregando grupo...</p>
+          )}
+          {hasSearched && !isLoading && !error && (
             <div className="mt-3 text-xs md:text-sm text-muted-foreground">
               {totalResultados === 0 ? (
-                <span>Nenhum resultado encontrado para "{searchParams.get("q")}".</span>
+                <span>Nenhum resultado encontrado para "{urlQuery}".</span>
               ) : (
                 <span>
-                  Encontrados {totalResultados} resultado{totalResultados > 1 && "s"} para "{searchParams.get("q")}".
+                  Encontrados {totalResultados} resultado{totalResultados > 1 && "s"} para "
+                  {urlQuery}".
                 </span>
               )}
             </div>

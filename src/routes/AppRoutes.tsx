@@ -37,6 +37,7 @@ const ConfiguracoesGrupoAdmin = lazy(() => import("@/pages/ConfiguracoesGrupoAdm
 const GrupoConvite = lazy(() => import("@/pages/GrupoConvite"));
 const AbrirNotificacao = lazy(() => import("@/pages/AbrirNotificacao"));
 const TutorialDemo = lazy(() => import("@/pages/TutorialDemo"));
+const Busca = lazy(() => import("@/pages/Busca"));
 
 function RouteFallback() {
   return (
@@ -88,6 +89,7 @@ export function AppRoutes() {
 
       <Route path="/" element={<ProtectedLayout><Dashboard /></ProtectedLayout>} />
       <Route path="/m" element={<Navigate to="/" replace />} />
+      <Route path="/busca" element={<ProtectedLayout><Busca /></ProtectedLayout>} />
 
       <Route path="/membros" element={<ProtectedLayout><Membros /></ProtectedLayout>} />
       <Route path="/membros/novo" element={<ProtectedLayout><OfflineWriteRoute fallback="/membros"><NovoMembro /></OfflineWriteRoute></ProtectedLayout>} />

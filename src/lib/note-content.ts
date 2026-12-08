@@ -2,6 +2,10 @@ const NOTE_BLOCK_SELECTOR = "h1, h2, h3, h4, h5, h6, p, li, blockquote, pre";
 
 const normalizeInlineWhitespace = (value: string) => value.replace(/\s+/g, " ").trim();
 
+export function stripHtml(html: string): string {
+  return normalizeInlineWhitespace(html.replace(/<[^>]+>/g, " "));
+}
+
 export function noteHtmlToPlainText(html: string): string {
   const root = document.createElement("div");
   root.innerHTML = html;

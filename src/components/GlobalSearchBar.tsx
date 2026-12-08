@@ -1,10 +1,12 @@
 import { Calendar, Search, Settings, StickyNote, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { buildIlikePattern } from "@/lib/search";
+import { stripHtml } from "@/lib/note-content";
 
 const RECENT_SEARCHES_KEY = "globalSearchRecent";
 const MAX_RECENT_SEARCHES = 10;
@@ -64,12 +66,9 @@ function buildRecentSuggestions(filter?: string): SearchSuggestion[] {
   }));
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
-
 export function GlobalSearchBar() {
   const { activeGroupId } = useActiveGroup();
+  const requestSeqRef = useRef(0);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -82,6 +81,7 @@ export function GlobalSearchBar() {
   }, []);
 
   const loadSuggestions = useCallback(async (value: string) => {
+    const requestSeq = ++requestSeqRef.current;
     const trimmed = value.trim();
     if (!trimmed) {
       const recents = buildRecentSuggestions();
@@ -91,7 +91,14 @@ export function GlobalSearchBar() {
       return;
     }
 
-    const pattern = `%${trimmed}%`;
+    const pattern = buildIlikePattern(trimmed);
+    if (!pattern) {
+      setSuggestions(buildRecentSuggestions(trimmed));
+      setIsOpen(true);
+      setHighlightedIndex(-1);
+      return;
+    }
+
     if (!activeGroupId) {
       setSuggestions(buildRecentSuggestions(trimmed));
       setIsOpen(true);
@@ -111,7 +118,7 @@ export function GlobalSearchBar() {
           .from("reunioes")
           .select("id, data, tema")
           .eq("group_id", activeGroupId)
-          .or(`tema.ilike.${pattern}`)
+          .ilike("tema", pattern)
           .order("data", { ascending: false })
           .limit(5),
         supabase
@@ -197,6 +204,8 @@ export function GlobalSearchBar() {
         });
       }
 
+      if (requestSeq !== requestSeqRef.current) return;
+
       const recentSuggestions = buildRecentSuggestions(trimmed);
       const combined = [...dbSuggestions, ...staticSuggestions, ...recentSuggestions];
 
@@ -204,6 +213,7 @@ export function GlobalSearchBar() {
       setIsOpen(combined.length > 0);
       setHighlightedIndex(combined.length > 0 ? 0 : -1);
     } catch (error) {
+      if (requestSeq !== requestSeqRef.current) return;
       console.error("Erro ao carregar sugestões de busca:", error);
       const recents = buildRecentSuggestions(trimmed);
       setSuggestions(recents);

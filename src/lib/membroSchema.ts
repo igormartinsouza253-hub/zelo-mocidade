@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { calculateAgeFromIso, isValidMonthDay } from "@/lib/dates";
+
 export const membroSchema = z.object({
   nome: z
     .string()
@@ -11,18 +13,15 @@ export const membroSchema = z.object({
     .optional()
     .refine((date) => {
       if (!date || date === "") return true;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-      const birthDate = new Date(date);
-      const today = new Date();
-      const age = today.getFullYear() - birthDate.getFullYear();
-      return age >= 0 && age <= 120;
+
+      return calculateAgeFromIso(date) !== null;
     }, "Data de nascimento inválida"),
   data_aniversario: z
     .string()
     .optional()
     .refine(
-      (date) => !date || date === "" || /^\d{2}-\d{2}$/.test(date),
-      "Formato de aniversário inválido (use DD-MM)",
+      (date) => !date || date === "" || isValidMonthDay(date),
+      "Formato de aniversário inválido (use MM-DD)",
     ),
   faixa_etaria: z.enum(["Crianças", "Meninos", "Meninas", "Moços", "Moças"], {
     errorMap: () => ({ message: "Selecione uma faixa etária" }),

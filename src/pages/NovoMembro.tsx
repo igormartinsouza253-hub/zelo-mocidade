@@ -20,6 +20,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { ImageCropDialog } from "@/components/ImageCropDialog";
 import { membroSchema } from "@/lib/membroSchema";
+import { calculateAgeFromIso } from "@/lib/dates";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
@@ -82,16 +83,6 @@ function inferGenderFromName(value: string): "male" | "female" | null {
   if (first.endsWith("a")) return "female";
   if (first.endsWith("o") || first.endsWith("el") || first.endsWith("or")) return "male";
   return null;
-}
-
-function calculateAgeFromIso(isoDate: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return null;
-  const [year, month, day] = isoDate.split("-").map(Number);
-  const today = new Date();
-  let age = today.getFullYear() - year;
-  const hadBirthday = today.getMonth() + 1 > month || (today.getMonth() + 1 === month && today.getDate() >= day);
-  if (!hadBirthday) age -= 1;
-  return age >= 0 && age <= 120 ? age : null;
 }
 
 function inferFaixa(nome: string, dataNascimento: string) {
