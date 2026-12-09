@@ -32,6 +32,9 @@ playwright-report/
 test-results/
 .secrets/
 
+# Supabase local CLI state (generated locally)
+supabase/.temp/
+
 # Design scan screenshots (generated locally)
 design-*.png
 design-*.jpg

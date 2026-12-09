@@ -35,6 +35,7 @@ import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DesktopMemberForm, MEMBER_NOTES_LIMIT } from "@/components/members/DesktopMemberForm";
+import { resolveMemberPhotoUrl } from "@/lib/storagePhotos";
 
 interface Cargo {
   id: string;
@@ -538,8 +539,11 @@ const DetalhesMembro = () => {
         onPhotoFile={processPhotoFile}
         onEditCrop={() => {
           if (formData.foto_url) {
-            setTempImageSrc(formData.foto_url);
-            setShowCropDialog(true);
+            void resolveMemberPhotoUrl(formData.foto_url).then((url) => {
+              if (!url) return;
+              setTempImageSrc(url);
+              setShowCropDialog(true);
+            });
           }
         }}
         onCancel={() => navigate(-1)}
@@ -604,8 +608,11 @@ const DetalhesMembro = () => {
                       className="h-11 rounded-2xl"
                       onClick={() => {
                         if (formData.foto_url) {
-                          setTempImageSrc(formData.foto_url);
-                          setShowCropDialog(true);
+                          void resolveMemberPhotoUrl(formData.foto_url).then((url) => {
+                            if (!url) return;
+                            setTempImageSrc(url);
+                            setShowCropDialog(true);
+                          });
                         }
                       }}
                       disabled={uploadingPhoto || !formData.foto_url}

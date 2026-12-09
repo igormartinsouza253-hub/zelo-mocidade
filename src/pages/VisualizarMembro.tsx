@@ -33,6 +33,7 @@ import { MemberInformationCard } from "@/components/membros/MemberInformationCar
 import { MemberFrequencyCard } from "@/components/membros/MemberFrequencyCard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MemberInsightsCarousel } from "@/components/membros/MemberInsightsCarousel";
+import { MemberPhotoImage } from "@/components/membros/MemberPhotoImage";
 
 interface Membro {
   id: string;
@@ -825,7 +826,7 @@ const VisualizarMembro = () => {
           </DialogHeader>
           {membro.foto_url && (
             <div className="bg-card p-3">
-              <img
+              <MemberPhotoImage
                 src={membro.foto_url}
                 alt={membro.nome}
                 className="aspect-square w-full rounded-3xl object-cover"
