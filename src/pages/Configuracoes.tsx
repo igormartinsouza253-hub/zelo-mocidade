@@ -83,7 +83,7 @@ const Configuracoes = () => {
   const location = useLocation();
   const { theme, setTheme } = useTheme();
   const { user } = useAuth();
-  const { activeGroup, activeGroupId, isAdmin: isGroupAdmin } = useActiveGroup();
+  const { activeGroup, activeGroupId, isAdmin: isGroupAdmin, role: groupRole } = useActiveGroup();
   const isMobile = useIsMobile();
   const [loading, setLoading] = useState(false);
   
@@ -1252,6 +1252,7 @@ const Configuracoes = () => {
                     <div className="min-w-0 flex-1 space-y-1">
                       <p className="truncate text-sm font-semibold">{accountUsername || "Minha conta"}</p>
                       <p className="truncate text-xs text-muted-foreground">{accountEmail}</p>
+                      {groupRole ? <p className="truncate text-xs text-muted-foreground">Papel no grupo: {groupRole === "admin" ? "Administrador" : "Membro"}</p> : null}
                       <Button
                         type="button"
                         variant="outline"
@@ -2442,6 +2443,11 @@ const Configuracoes = () => {
                              <p className="truncate text-sm text-muted-foreground">
                                {accountEmail || "Email não informado"}
                              </p>
+                             {groupRole ? (
+                               <p className="truncate text-sm text-muted-foreground">
+                                 Papel no grupo: {groupRole === "admin" ? "Administrador" : "Membro"}
+                               </p>
+                             ) : null}
                            </div>
                            <Button
                              type="button"

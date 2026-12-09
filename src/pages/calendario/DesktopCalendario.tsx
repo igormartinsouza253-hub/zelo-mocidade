@@ -1009,7 +1009,7 @@ export default function Calendario() {
         if (!inRangeInclusive(d, rangeForView.start, rangeForView.end)) return;
         visitasItems.push({
           id: `visita_reg__${v.id}`,
-          title: "Visita (registrada)",
+          title: "Visita",
           start: d,
           end: new Date(d.getTime() + 30 * 60 * 1000),
           allDay: true,
