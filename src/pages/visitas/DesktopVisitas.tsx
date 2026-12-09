@@ -317,8 +317,8 @@ export default function DesktopVisitas() {
     const date = new Date(value);
     const hasTime = !(date.getHours() === 0 && date.getMinutes() === 0);
     return date.toLocaleString("pt-BR", hasTime
-      ? { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
-      : { day: "2-digit", month: "2-digit", year: "numeric" });
+      ? { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
+      : { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
   };
 
   const handleMarkAsDone = async (visita: EnrichedVisita) => {

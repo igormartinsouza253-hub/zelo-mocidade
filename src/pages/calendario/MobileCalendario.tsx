@@ -55,7 +55,7 @@ export default function MobileCalendario() {
     const load = async () => {
       setLoading(true);
       try {
-        const todayIso = new Date().toISOString().slice(0, 10);
+        const todayIso = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
         const [eventosRes, reunioesRes, visitasRes] = await Promise.all([
           supabase

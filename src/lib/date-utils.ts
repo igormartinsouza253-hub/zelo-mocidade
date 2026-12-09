@@ -22,6 +22,7 @@ export const formatDateLocal = (dateString: string): string => {
   if (!date) return "Data inválida";
 
   return date.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "long",
     year: "numeric",
@@ -36,6 +37,7 @@ export const formatDateShort = (dateString: string): string => {
   if (!date) return "--/--/----";
 
   return date.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
