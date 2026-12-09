@@ -27,6 +27,9 @@ import {
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery, useVisitasQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 import { useAuth } from "@/hooks/useAuth";
 import {
   DropdownMenu,
@@ -255,6 +258,9 @@ export default function MobileVisitas() {
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const membrosQuery = useMembrosQuery(activeGroupId);
+  const visitasQuery = useVisitasQuery(activeGroupId);
 
   const [membros, setMembros] = useState<Membro[]>([]);
   const [visitasRaw, setVisitasRaw] = useState<Visita[]>([]);
@@ -312,6 +318,7 @@ export default function MobileVisitas() {
     return () => setConfig(null);
   }, [navigate, setConfig]);
 
+  // Etapa 6.1: sincroniza com cache compartilhado.
   useEffect(() => {
     if (!activeGroupId) {
       setMembros([]);
@@ -322,8 +329,39 @@ export default function MobileVisitas() {
       return;
     }
 
-    void loadAll();
-  }, [activeGroupId]);
+    const sorted = (membrosQuery.data ?? [])
+      .slice()
+      .sort((a: any, b: any) => String(a.nome ?? "").localeCompare(String(b.nome ?? "")));
+    setMembros(sorted as any);
+
+    const normalized: Visita[] = (visitasQuery.data ?? []).map((v: any) => ({
+      ...v,
+      membros_presentes: (v.membros_presentes || []) as string[],
+    }));
+    setVisitasRaw(normalized);
+
+    setLoading(membrosQuery.isLoading || visitasQuery.isLoading);
+
+    if (membrosQuery.error) {
+      console.error(membrosQuery.error);
+      toast.error("Erro ao carregar membros");
+    }
+    if (visitasQuery.error) {
+      console.error(visitasQuery.error);
+      toast.error("Erro ao carregar visitas");
+    }
+  }, [activeGroupId, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error, visitasQuery.data, visitasQuery.isLoading, visitasQuery.error]);
+
+  // Mantém loadMembros/loadVisitas como gatilhos de invalidação.
+  async function loadMembros() {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }
+  async function loadVisitas() {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.visitas(activeGroupId) });
+  }
+  async function loadAll() {
+    await Promise.all([loadMembros(), loadVisitas()]);
+  }
 
   useEffect(() => {
     if (membros.length > 0) void loadSuggestions();
@@ -350,58 +388,6 @@ export default function MobileVisitas() {
     };
   }, [activeGroupId]);
 
-  async function loadAll() {
-    if (!activeGroupId) return;
-
-    try {
-      setLoading(true);
-      await Promise.all([loadMembros(), loadVisitas()]);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadMembros() {
-    if (!activeGroupId) return;
-
-    const { data, error } = await supabase
-      .from("membros")
-      .select("id, nome, faixa_etaria, foto_url")
-      .eq("group_id", activeGroupId)
-      .order("nome");
-
-    if (error) {
-      console.error(error);
-      toast.error("Erro ao carregar membros");
-      return;
-    }
-
-    setMembros(data || []);
-  }
-
-  async function loadVisitas() {
-    if (!activeGroupId) return;
-
-    const { data, error } = await supabase
-      .from("visitas")
-      .select("*")
-      .eq("group_id", activeGroupId)
-      .order("data_visita", { ascending: false })
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      console.error(error);
-      toast.error("Erro ao carregar visitas");
-      return;
-    }
-
-    const normalized: Visita[] = (data || []).map((v) => ({
-      ...v,
-      membros_presentes: (v.membros_presentes || []) as string[],
-    }));
-
-    setVisitasRaw(normalized);
-  }
 
   async function loadSuggestions() {
     if (!activeGroupId) return;

@@ -16,6 +16,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
 import { PrayerMemberPicker } from "@/components/reunioes/PrayerMemberPicker";
@@ -46,6 +48,7 @@ const NovaReuniao = () => {
   const textareaClass = "rounded-2xl border-border/60 bg-background/70 text-base";
   const cardClass = "h-full rounded-3xl border-border/50 bg-card/95 shadow-[var(--shadow-soft)]";
   const { activeGroupId } = useActiveGroup();
+  const queryClient = useQueryClient();
   const { user } = useAuth();
   const { status } = useOfflineMode();
   const navigate = useNavigate();
@@ -357,6 +360,7 @@ const NovaReuniao = () => {
       await deleteOfflineDraft(user!.id, activeGroupId, "meeting");
 
       toast.success("Reunião registrada com sucesso!");
+      queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(activeGroupId) });
       navigate("/reunioes");
     } catch (error) {
       console.error("Erro ao registrar reunião:", error);

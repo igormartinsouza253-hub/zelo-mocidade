@@ -1,7 +1,9 @@
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
+import { queryKeys } from "@/lib/queryKeys";
 
 /** Remove a reunião e as presenças dela. Sempre filtra pelo grupo ativo. */
 export async function deleteReuniaoById(id: string, groupId: string | null | undefined) {
@@ -32,6 +34,7 @@ export async function deleteReuniaoById(id: string, groupId: string | null | und
  */
 export function useDeleteReuniao(onDeleted?: (id: string) => void) {
   const [deleting, setDeleting] = useState(false);
+  const queryClient = useQueryClient();
 
   const deleteReuniao = useCallback(
     async (id: string, groupId: string | null | undefined) => {
@@ -39,6 +42,8 @@ export function useDeleteReuniao(onDeleted?: (id: string) => void) {
       try {
         await deleteReuniaoById(id, groupId);
         toast.success("Reunião excluída com sucesso.");
+        // Etapa 6.1: invalida cache compartilhado.
+        queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(groupId ?? null) });
         onDeleted?.(id);
         return true;
       } catch (error) {
@@ -49,7 +54,7 @@ export function useDeleteReuniao(onDeleted?: (id: string) => void) {
         setDeleting(false);
       }
     },
-    [onDeleted],
+    [onDeleted, queryClient],
   );
 
   return { deleting, deleteReuniao };

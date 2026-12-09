@@ -32,6 +32,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery, useVisitasQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { getVisitaStatus, isVisitaPast } from "@/lib/visita";
 
@@ -64,6 +67,9 @@ export default function DesktopVisitas() {
   const isMobile = useIsMobile();
   const { activeGroupId } = useActiveGroup();
   const { canWrite } = useOfflineMode();
+  const queryClient = useQueryClient();
+  const membrosQuery = useMembrosQuery(activeGroupId);
+  const visitasQuery = useVisitasQuery(activeGroupId);
 
   const [membros, setMembros] = useState<Membro[]>([]);
   const [visitasRaw, setVisitasRaw] = useState<Visita[]>([]);
@@ -77,56 +83,6 @@ export default function DesktopVisitas() {
   const [selectedVisita, setSelectedVisita] = useState<EnrichedVisita | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<EnrichedVisita | null>(null);
   const { setConfig } = usePageHeader();
-
-  const loadMembros = useCallback(async () => {
-    if (!activeGroupId) return;
-
-    try {
-      setLoadingMembros(true);
-      const { data, error } = await supabase
-        .from("membros")
-        .select("id, nome, faixa_etaria, foto_url")
-        .eq("group_id", activeGroupId)
-        .order("nome");
-
-      if (error) throw error;
-      setMembros(data || []);
-    } catch (error) {
-      console.error("Erro ao carregar membros:", error);
-      toast.error("Erro ao carregar membros");
-    } finally {
-      setLoadingMembros(false);
-    }
-  }, [activeGroupId]);
-
-  const loadVisitas = useCallback(async () => {
-    if (!activeGroupId) return;
-
-    try {
-      setLoadingVisitas(true);
-      const { data, error } = await supabase
-        .from("visitas")
-        .select("*")
-        .eq("group_id", activeGroupId)
-        .order("data_visita", { ascending: false })
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-
-      const normalized: Visita[] = (data || []).map((v) => ({
-        ...v,
-        membros_presentes: (v.membros_presentes || []) as string[],
-      }));
-
-      setVisitasRaw(normalized);
-    } catch (error) {
-      console.error("Erro ao carregar visitas:", error);
-      toast.error("Erro ao carregar visitas");
-    } finally {
-      setLoadingVisitas(false);
-    }
-  }, [activeGroupId]);
-
   const loadSuggestions = useCallback(async () => {
     if (!activeGroupId) return;
 
@@ -200,6 +156,7 @@ export default function DesktopVisitas() {
     }
   }, [activeGroupId, membros]);
 
+  // Etapa 6.1: sincroniza estado local com o cache compartilhado (React Query).
   useEffect(() => {
     if (!activeGroupId) {
       setMembros([]);
@@ -212,9 +169,37 @@ export default function DesktopVisitas() {
     }
 
     setSelectedVisita(null);
-    void loadMembros();
-    void loadVisitas();
-  }, [activeGroupId, loadMembros, loadVisitas]);
+
+    const sorted = (membrosQuery.data ?? [])
+      .slice()
+      .sort((a: any, b: any) => String(a.nome ?? "").localeCompare(String(b.nome ?? "")));
+    setMembros(sorted as any);
+    setLoadingMembros(membrosQuery.isLoading);
+
+    const normalized: Visita[] = (visitasQuery.data ?? []).map((v: any) => ({
+      ...v,
+      membros_presentes: (v.membros_presentes || []) as string[],
+    }));
+    setVisitasRaw(normalized);
+    setLoadingVisitas(visitasQuery.isLoading);
+
+    if (membrosQuery.error) {
+      console.error("Erro ao carregar membros:", membrosQuery.error);
+      toast.error("Erro ao carregar membros");
+    }
+    if (visitasQuery.error) {
+      console.error("Erro ao carregar visitas:", visitasQuery.error);
+      toast.error("Erro ao carregar visitas");
+    }
+  }, [activeGroupId, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error, visitasQuery.data, visitasQuery.isLoading, visitasQuery.error]);
+
+  // Mantém loadMembros/loadVisitas como gatilhos de invalidação do cache.
+  const loadMembros = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }, [activeGroupId, queryClient]);
+  const loadVisitas = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.visitas(activeGroupId) });
+  }, [activeGroupId, queryClient]);
 
   useEffect(() => {
     if (membros.length > 0) void loadSuggestions();

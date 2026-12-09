@@ -120,6 +120,7 @@ export function useDashboardData() {
       setStats({ totalMembros, totalReunioes, mediaPresenca, ultimaReuniao });
     } catch (error) {
       console.error("Erro ao carregar estatísticas:", error);
+      toast.error("Erro ao carregar estatísticas.");
     }
   };
 
@@ -136,6 +137,7 @@ export function useDashboardData() {
       setNotas((data || []) as DashboardNota[]);
     } catch (error) {
       console.error("Erro ao carregar notas:", error);
+      toast.error("Erro ao carregar notas.");
     }
   };
 
@@ -243,6 +245,7 @@ export function useDashboardData() {
       setAniversariantes(ordenados);
     } catch (error) {
       console.error("Erro ao carregar aniversariantes do dashboard:", error);
+      toast.error("Erro ao carregar aniversariantes.");
     }
   };
 
@@ -385,6 +388,7 @@ export function useDashboardData() {
       });
     } catch (error) {
       console.error("Erro ao carregar dados de frequência:", error);
+      toast.error("Erro ao carregar dados de frequência.");
     }
   };
 

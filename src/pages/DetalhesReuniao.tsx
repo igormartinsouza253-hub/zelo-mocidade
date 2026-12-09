@@ -32,6 +32,8 @@ import { PrayerMemberPicker } from "@/components/reunioes/PrayerMemberPicker";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { reuniaoSchema } from "@/lib/reuniaoSchema";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 
 // Lista de livros da Bíblia com seus capítulos
 const bibliaLivros: Record<string, number> = {
@@ -74,6 +76,7 @@ const DetalhesReuniao = () => {
   const isMobile = useIsMobile();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const queryClient = useQueryClient();
   const { deleting, deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const formRef = useRef<HTMLFormElement | null>(null);
   const [loading, setLoading] = useState(false);
@@ -410,6 +413,7 @@ const DetalhesReuniao = () => {
       }
 
       toast.success("Reunião atualizada com sucesso!");
+      queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(activeGroupId) });
       navigate("/reunioes");
     } catch (error) {
       console.error("Erro ao atualizar reunião:", error);
