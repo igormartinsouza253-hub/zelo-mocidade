@@ -50,7 +50,7 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
-import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import { deleteReuniaoById, useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -320,6 +320,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingBulkIds, setPendingBulkIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const formatDateMobile = (date: string) => {
     const d = new Date(date + "T00:00:00");
@@ -506,39 +508,9 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
       navigate(`/reunioes/${selectedIds[0]}`);
     };
 
-    const handleDeleteSelected = async () => {
+    const handleDeleteSelected = () => {
       if (selectedIds.length === 0 || !activeGroupId) return;
-      const ok = window.confirm(
-        `Excluir ${selectedIds.length} reunião(ões)? Esta ação não pode ser desfeita.`,
-      );
-      if (!ok) return;
-
-      try {
-        const { error: presencasError } = await supabase
-          .from("presencas")
-          .delete()
-          .eq("group_id", activeGroupId)
-          .in("reuniao_id", selectedIds);
-        if (presencasError) throw presencasError;
-
-        const { error: reunioesError } = await supabase
-          .from("reunioes")
-          .delete()
-          .eq("group_id", activeGroupId)
-          .in("id", selectedIds);
-        if (reunioesError) throw reunioesError;
-
-        toast.success("Reuniões excluídas com sucesso.");
-        setReunioes((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
-        setFilteredReunioes((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
-        if (selectedReuniao && selectedIds.includes(selectedReuniao.id)) {
-          setSelectedReuniao(null);
-        }
-        clearSelection();
-      } catch (error) {
-        console.error("Erro ao excluir reuniões:", error);
-        toast.error("Erro ao excluir reuniões");
-      }
+      setPendingBulkIds([...selectedIds]);
     };
 
     const selectionActions = (
@@ -859,6 +831,62 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
           </AlertDialog>
   );
 
+  const handleConfirmBulkDelete = async () => {
+    if (pendingBulkIds.length === 0 || !activeGroupId || bulkDeleting) return;
+    const ids = pendingBulkIds;
+    setBulkDeleting(true);
+    try {
+      for (const id of ids) {
+        await deleteReuniaoById(id, activeGroupId);
+      }
+      toast.success(
+        ids.length === 1 ? "Reunião excluída com sucesso." : "Reuniões excluídas com sucesso.",
+      );
+      setReunioes((prev) => prev.filter((r) => !ids.includes(r.id)));
+      setFilteredReunioes((prev) => prev.filter((r) => !ids.includes(r.id)));
+      setSelectedReuniao((current) => (current && ids.includes(current.id) ? null : current));
+      setPendingBulkIds([]);
+      setSelectionMode(false);
+      setSelectedIds([]);
+    } catch (error) {
+      console.error("Erro ao excluir reuniões:", error);
+      toast.error("Erro ao excluir reuniões. Tente novamente.");
+      setPendingBulkIds([]);
+      await loadReunioes();
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
+  const bulkDeleteDialog = (
+    <AlertDialog
+      open={pendingBulkIds.length > 0}
+      onOpenChange={(open) => {
+        if (!open && !bulkDeleting) setPendingBulkIds([]);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+          <AlertDialogDescription>
+            Tem certeza que deseja excluir {pendingBulkIds.length} reuni
+            {pendingBulkIds.length === 1 ? "ão" : "ões"}? Esta ação não pode ser desfeita e todos os
+            registros de presença também serão removidos.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={bulkDeleting}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={bulkDeleting}
+            onClick={() => void handleConfirmBulkDelete()}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Excluir
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
 
   const getMeetingTitle = (reuniao: Reuniao) => formatDateLocal(reuniao.data);
 
@@ -1140,6 +1168,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
           ) : null}
         </div>
         {deleteReuniaoDialog}
+        {bulkDeleteDialog}
       </div>
     );
   }
@@ -1645,8 +1674,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
           )}
         </div>
       </div>
-      {deleteReuniaoDialog}
-
+            {deleteReuniaoDialog}
+      {bulkDeleteDialog}
     </div>
   );
 };
