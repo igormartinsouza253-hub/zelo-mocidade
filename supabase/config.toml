@@ -8,6 +8,15 @@ content_path = "./supabase/email-templates/confirm-signup.html"
 subject = "Redefina sua senha no Zelo"
 content_path = "./supabase/email-templates/reset-password.html"
 
+[functions.ai-assistant]
+# Auth is checked inside the function (fetch /auth/v1/user).
+# This lets the function answer without the gateway CORS "*".
+verify_jwt = false
+
+[functions.spell-check]
+# Same as ai-assistant.
+verify_jwt = false
+
 [functions.manage-user-access]
 verify_jwt = true
 
