@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { getVisitaStatus, isVisitaPast } from "@/lib/visita";
 import { toast } from "sonner";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -61,6 +62,7 @@ interface Visita {
   motivo: string;
   membros_presentes: string[];
   observacoes: string | null;
+  concluida_em?: string | null;
   is_past: boolean;
 }
 
@@ -75,13 +77,10 @@ type PeriodFilter = "all" | "today" | "week" | "month" | "custom";
 function formatDateTime(value: string | null) {
   if (!value) return "Sem data";
   const date = new Date(value);
-  return date.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const hasTime = !(date.getHours() === 0 && date.getMinutes() === 0);
+  return date.toLocaleString("pt-BR", hasTime
+    ? { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
+    : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 function normalizeSearchText(value: string) {
@@ -110,24 +109,19 @@ function getDayRange(date: Date) {
   return { start, end };
 }
 
-function StatusPill({ isPast }: { isPast: boolean }) {
+function StatusPill({ status }: { status: "realizada" | "atrasada" | "agendada" }) {
+  const tone =
+    status === "realizada"
+      ? "border-border/70 bg-muted/45 text-muted-foreground"
+      : status === "atrasada"
+        ? "border-destructive/40 bg-destructive/12 text-destructive"
+        : "border-primary/30 bg-primary/12 text-primary";
+  const dot = status === "realizada" ? "bg-muted-foreground" : status === "atrasada" ? "bg-destructive" : "bg-primary";
+  const label = status === "realizada" ? "Realizada" : status === "atrasada" ? "Atrasada" : "Agendada";
   return (
-    <span
-      className={cn(
-        "inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-black",
-        isPast
-          ? "border-border/70 bg-muted/45 text-muted-foreground"
-          : "border-primary/30 bg-primary/12 text-primary",
-      )}
-    >
-      <span
-        className={cn(
-          "h-1.5 w-1.5 rounded-full",
-          isPast ? "bg-muted-foreground" : "bg-primary",
-        )}
-        aria-hidden="true"
-      />
-      {isPast ? "Passada" : "Futura"}
+    <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-black", tone)}>
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden="true" />
+      {label}
     </span>
   );
 }
@@ -223,7 +217,7 @@ function VisitaCard({
                 <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-muted-foreground">{visita.motivo}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <StatusPill isPast={visita.is_past} />
+                <StatusPill status={getVisitaStatus(visita)} />
                 {selectionMode && (
                   <div
                     className={cn(
@@ -493,11 +487,11 @@ export default function MobileVisitas() {
   }, [membros, visitasRaw]);
 
   const futuras = useMemo(
-    () => visitasEnriquecidas.filter((v) => !v.is_past),
+    () => visitasEnriquecidas.filter((v) => !isVisitaPast(v)),
     [visitasEnriquecidas],
   );
   const passadas = useMemo(
-    () => visitasEnriquecidas.filter((v) => v.is_past),
+    () => visitasEnriquecidas.filter((v) => isVisitaPast(v)),
     [visitasEnriquecidas],
   );
 
@@ -543,7 +537,7 @@ export default function MobileVisitas() {
           visita.membro_visitado_nome,
           visita.motivo,
           visita.observacoes ?? "",
-          visita.is_past ? "passada historico realizada" : "futura agendada pendente",
+          isVisitaPast(visita) ? "passada historico realizada" : "futura agendada pendente",
           formatDateTime(visita.data_visita),
         ].join(" "),
       );
@@ -718,7 +712,7 @@ export default function MobileVisitas() {
       const now = new Date().toISOString();
       const { error } = await supabase
         .from("visitas")
-        .update({ is_past: true, data_visita: now })
+        .update({ concluida_em: now, is_past: true })
         .eq("id", visita.id)
         .eq("group_id", activeGroupId);
 
@@ -752,7 +746,7 @@ export default function MobileVisitas() {
   }, [selectionMode, selectedIds, visitasEnriquecidas]);
 
   const canConcludeSelected = useMemo(
-    () => selectedVisitas.some((v) => !v.is_past),
+    () => selectedVisitas.some((v) => !isVisitaPast(v)),
     [selectedVisitas],
   );
 
@@ -882,7 +876,7 @@ export default function MobileVisitas() {
                    disabled={!canConcludeSelected}
                    onClick={() => {
                      // conclui apenas as futuras selecionadas
-                     selectedVisitas.filter((v) => !v.is_past).forEach((v) => void handleMarkAsDone(v));
+                     selectedVisitas.filter((v) => !isVisitaPast(v)).forEach((v) => void handleMarkAsDone(v));
 
                      setSelectionMode(false);
                      setSelectedIds(new Set());

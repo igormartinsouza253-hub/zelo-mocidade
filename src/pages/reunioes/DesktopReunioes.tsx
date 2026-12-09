@@ -1030,7 +1030,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <CardTitle className="text-lg">Reuniões Registradas</CardTitle>
-                  <p className="text-sm text-muted-foreground">{filteredReunioes.length} reunião{filteredReunioes.length === 1 ? "" : "ões"} encontrada{filteredReunioes.length === 1 ? "" : "s"}</p>
+                  <p className="text-sm text-muted-foreground">{filteredReunioes.length} {filteredReunioes.length === 1 ? "reunião" : "reuniões"} encontrada{filteredReunioes.length === 1 ? "" : "s"}</p>
                 </div>
                 <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-secondary px-3 text-sm font-bold tabular-nums text-foreground">
                   {filteredReunioes.length}

@@ -1248,6 +1248,7 @@ export type Database = {
       }
       visitas: {
         Row: {
+          concluida_em: string | null
           created_at: string
           data_visita: string | null
           group_id: string | null
@@ -1259,6 +1260,7 @@ export type Database = {
           observacoes: string | null
         }
         Insert: {
+          concluida_em?: string | null
           created_at?: string
           data_visita?: string | null
           group_id?: string | null
@@ -1270,6 +1272,7 @@ export type Database = {
           observacoes?: string | null
         }
         Update: {
+          concluida_em?: string | null
           created_at?: string
           data_visita?: string | null
           group_id?: string | null

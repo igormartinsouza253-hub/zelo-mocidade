@@ -131,6 +131,7 @@ type VisitaRow = {
   motivo: string | null;
   observacoes: string | null;
   membro_visitado_id: string;
+  concluida_em?: string | null;
   is_past: boolean;
 };
 
@@ -778,7 +779,7 @@ export default function Calendario() {
     try {
       const { data, error } = await supabase
         .from("visitas")
-        .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past")
+        .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past, concluida_em")
         .eq("group_id", activeGroupId)
         .order("data_visita", { ascending: false });
       if (error) throw error;
@@ -872,7 +873,7 @@ export default function Calendario() {
     const visitasCount = Number(reuniao?.numero_visitas ?? 0) || 0;
     const participantesTotal = presencasCount + visitasCount;
     const recitativosInd = Number(reuniao?.recitativos_individuais ?? 0) || 0;
-    const totalRecitativos = recitativosInd === 0 ? participantesTotal : participantesTotal + recitativosInd;
+    const totalRecitativos = participantesTotal + recitativosInd;
 
     // No primeiro clique, ainda não existe entrada em meetingStatsById.
     // Mostramos carregamento para evitar o fallback "(sem permissão... ou sem dados)".

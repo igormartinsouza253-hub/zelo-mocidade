@@ -25,6 +25,7 @@ import {
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { cn } from "@/lib/utils";
+import { calcularTotalRecitativos } from "@/lib/reuniao";
 
 const ENABLE_MEETING_SUMMARY_SLIDES = false;
 import { useActiveGroup } from "@/hooks/useActiveGroup";
@@ -270,15 +271,11 @@ const VisualizarReuniao = () => {
     return membrosPresentes.length + (reuniao?.numero_visitas || 0);
   };
 
-  // Nova lógica: se recitativos_individuais for 0, total = total participantes
+  // Etapa 3.2: fórmula única (src/lib/reuniao.ts).
   const getTotalRecitativos = () => {
     const totalParticipantes = membrosPresentes.length + (reuniao?.numero_visitas || 0);
     const recitativosIndividuais = reuniao?.recitativos_individuais || 0;
-    
-    if (recitativosIndividuais === 0) {
-      return totalParticipantes;
-    }
-    return totalParticipantes + recitativosIndividuais;
+    return calcularTotalRecitativos(totalParticipantes, recitativosIndividuais);
   };
 
   const toggleFaixa = (faixa: string) => {

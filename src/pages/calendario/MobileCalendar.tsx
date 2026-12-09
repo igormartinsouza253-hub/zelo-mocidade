@@ -80,6 +80,7 @@ type VisitaRow = {
   motivo: string | null;
   observacoes: string | null;
   membro_visitado_id: string;
+  concluida_em?: string | null;
   is_past: boolean;
 };
 
@@ -567,7 +568,7 @@ export default function MobileCalendar() {
             .order("data", { ascending: true }),
           supabase
             .from("visitas")
-            .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past")
+            .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past, concluida_em")
             .eq("group_id", activeGroupId)
             .gte("data_visita", monthRange.start.toISOString())
             .lte("data_visita", monthRange.end.toISOString())

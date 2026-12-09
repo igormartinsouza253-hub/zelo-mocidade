@@ -33,6 +33,7 @@ import {
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
+import { getVisitaStatus, isVisitaPast } from "@/lib/visita";
 
 interface Membro {
   id: string;
@@ -49,6 +50,7 @@ interface Visita {
   motivo: string;
   membros_presentes: string[];
   observacoes: string | null;
+  concluida_em?: string | null;
   is_past: boolean;
 }
 
@@ -298,7 +300,7 @@ export default function DesktopVisitas() {
   const futuras = useMemo(
     () =>
       visitasEnriquecidas
-        .filter((visita) => !visita.is_past)
+        .filter((visita) => !isVisitaPast(visita))
         .sort((a, b) => {
           const aTime = a.data_visita ? new Date(a.data_visita).getTime() : Number.POSITIVE_INFINITY;
           const bTime = b.data_visita ? new Date(b.data_visita).getTime() : Number.POSITIVE_INFINITY;
@@ -309,7 +311,7 @@ export default function DesktopVisitas() {
   const passadas = useMemo(
     () =>
       visitasEnriquecidas
-        .filter((visita) => visita.is_past)
+        .filter((visita) => isVisitaPast(visita))
         .sort((a, b) => {
           const aTime = a.data_visita ? new Date(a.data_visita).getTime() : 0;
           const bTime = b.data_visita ? new Date(b.data_visita).getTime() : 0;
@@ -328,13 +330,10 @@ export default function DesktopVisitas() {
   const formatDateTime = (value: string | null) => {
     if (!value) return "Sem data definida";
     const date = new Date(value);
-    return date.toLocaleString("pt-BR", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
+    const hasTime = !(date.getHours() === 0 && date.getMinutes() === 0);
+    return date.toLocaleString("pt-BR", hasTime
+      ? { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
+      : { day: "2-digit", month: "2-digit", year: "numeric" });
   };
 
   const handleMarkAsDone = async (visita: EnrichedVisita) => {
@@ -347,7 +346,7 @@ export default function DesktopVisitas() {
       const now = new Date().toISOString();
       const { error } = await supabase
         .from("visitas")
-        .update({ is_past: true, data_visita: now })
+        .update({ concluida_em: now, is_past: true })
         .eq("id", visita.id)
         .eq("group_id", activeGroupId);
 
@@ -420,9 +419,9 @@ export default function DesktopVisitas() {
         <span className="flex items-center gap-2">
           <span className="truncate text-base font-semibold text-foreground">{visita.membro_visitado_nome}</span>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${
-            visita.is_past ? "bg-secondary text-secondary-foreground" : "bg-primary/15 text-primary"
+            getVisitaStatus(visita) === "realizada" ? "bg-secondary text-secondary-foreground" : getVisitaStatus(visita) === "atrasada" ? "bg-destructive/15 text-destructive" : "bg-primary/15 text-primary"
           }`}>
-            {visita.is_past ? "Realizada" : "Agendada"}
+            {getVisitaStatus(visita) === "realizada" ? "Realizada" : getVisitaStatus(visita) === "atrasada" ? "Atrasada" : "Agendada"}
           </span>
         </span>
         <span className="mt-1 block truncate text-sm font-medium text-muted-foreground">{visita.motivo}</span>

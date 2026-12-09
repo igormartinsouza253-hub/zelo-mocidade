@@ -22,6 +22,7 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { cn } from "@/lib/utils";
+import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
 import { useAuth } from "@/hooks/useAuth";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { OfflineFormStatus } from "@/components/OfflineFormStatus";
@@ -42,6 +43,7 @@ interface VisitaRow {
   motivo: string;
   membros_presentes: string[];
   observacoes: string | null;
+  concluida_em?: string | null;
   is_past: boolean;
 }
 
@@ -183,7 +185,7 @@ const NovaVisita = () => {
       if (error) throw error;
       if (!data) return;
 
-      setTipoVisita(data.is_past ? "passada" : "futura");
+      setTipoVisita(data.concluida_em ? "passada" : "futura");
       setMembroVisitadoId(data.membro_visitado_id);
       setDataVisitaDate(data.data_visita ? isoToDateInput(data.data_visita) : "");
       setDataVisitaTime(data.data_visita ? isoToTimeInput(data.data_visita) : "");
@@ -265,15 +267,10 @@ const NovaVisita = () => {
 
     const hasDate = Boolean(dataVisitaDate);
 
-    // Se a data for passada, obriga preencher hora.
-    const datePast = hasDate ? isDatePast(dataVisitaDate) : false;
-    if (datePast && !dataVisitaTime.trim()) {
-      toast.error("Para uma data passada, informe também a hora da visita");
-      return;
-    }
+    // Status é calculado pela data (Etapa 3.1); hora não é mais necessária.
 
-    const dataVisitaIso = hasDate ? dateTimeToIso(dataVisitaDate, dataVisitaTime) : null;
-    const computedIsPast = dataVisitaIso ? new Date(dataVisitaIso).getTime() < Date.now() : false;
+    const dataVisitaIso = hasDate ? dateTimeToIso(dataVisitaDate, "") : null;
+    const computedIsPast = hasDate ? isDatePast(dataVisitaDate) : false;
 
     // Mantém validações apenas quando o usuário marcou como "passada"
     // (mas a classificação final será baseada na data)
@@ -299,7 +296,8 @@ const NovaVisita = () => {
         motivo: motivo.trim(),
         membros_presentes: membrosPresentesIds,
         observacoes: observacoes.trim() || null,
-        // classificação baseada na data (hoje) — se sem data, futura
+        // Etapa 3.1: concluída se o usuário marcou como "passada".
+        concluida_em: tipoVisita === "passada" ? (dataVisitaIso ?? new Date().toISOString()) : null,
         is_past: computedIsPast,
         data_visita: dataVisitaIso,
       };
@@ -342,7 +340,7 @@ const NovaVisita = () => {
       console.error("Erro ao salvar visita:", error);
       if (!editingId && user?.id && activeGroupId && (status !== "online" || !navigator.onLine)) {
         const visitId = crypto.randomUUID();
-        await enqueueOfflineMutation({ key: `${user.id}:${visitId}`, userId: user.id, groupId: activeGroupId, createdAt: new Date().toISOString(), steps: [{ table: "visitas", rows: [{ id: visitId, group_id: activeGroupId, membro_visitado_id: membroVisitadoId, motivo: motivo.trim(), membros_presentes: membrosPresentesIds, observacoes: observacoes.trim() || null, is_past: computedIsPast, data_visita: dataVisitaIso }] }] });
+        await enqueueOfflineMutation({ key: `${user.id}:${visitId}`, userId: user.id, groupId: activeGroupId, createdAt: new Date().toISOString(), steps: [{ table: "visitas", rows: [{ id: visitId, group_id: activeGroupId, membro_visitado_id: membroVisitadoId, motivo: motivo.trim(), membros_presentes: membrosPresentesIds, observacoes: observacoes.trim() || null, concluida_em: tipoVisita === "passada" ? (dataVisitaIso ?? new Date().toISOString()) : null, is_past: computedIsPast, data_visita: dataVisitaIso }] }] });
         await deleteOfflineDraft(user.id, activeGroupId, "visit");
         setQueued(true);
         toast.info("Visita salva no dispositivo e aguardando publicação.");
@@ -446,32 +444,16 @@ const NovaVisita = () => {
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label className="text-xs md:text-sm">Data e hora</Label>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-2 flex-1">
-                        <Input
-                          type="date"
-                          className={inputClass}
-                          value={dataVisitaDate}
-                          onChange={(e) => setDataVisitaDate(e.target.value)}
-                        />
-                        <Input
-                          type="time"
-                          className={inputClass}
-                          value={dataVisitaTime}
-                          onChange={(e) => setDataVisitaTime(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    {dataVisitaDate && isDatePast(dataVisitaDate) ? (
-                      <p className="text-[10px] md:text-xs text-muted-foreground">
-                        Para datas passadas, a hora é obrigatória.
-                      </p>
-                    ) : (
-                      <p className="text-[10px] md:text-xs text-muted-foreground">
-                        A hora é opcional para datas futuras.
-                      </p>
-                    )}
+                    <MeetingDateInput
+                      id="data-visita"
+                      label="Data da visita"
+                      value={dataVisitaDate}
+                      onChange={setDataVisitaDate}
+                      required={tipoVisita === "passada"}
+                    />
+                    <p className="text-[10px] md:text-xs text-muted-foreground">
+                      A hora não é registrada; o status é calculado pela data.
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">

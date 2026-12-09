@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { ArrowLeft, Calendar, CheckCircle2, Pencil, Trash2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { getVisitaStatus, isVisitaPast } from "@/lib/visita";
 import { toast } from "sonner";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import {
@@ -35,19 +36,17 @@ interface Visita {
   motivo: string;
   membros_presentes: string[];
   observacoes: string | null;
+  concluida_em?: string | null;
   is_past: boolean;
 }
 
 function formatDateTime(value: string | null) {
   if (!value) return "Sem data";
   const date = new Date(value);
-  return date.toLocaleString("pt-BR", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const hasTime = !(date.getHours() === 0 && date.getMinutes() === 0);
+  return date.toLocaleString("pt-BR", hasTime
+    ? { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }
+    : { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
 export default function VisualizarVisita() {
@@ -120,7 +119,7 @@ export default function VisualizarVisita() {
     }
   }
 
-  const isFuture = useMemo(() => (visita ? !visita.is_past : false), [visita]);
+  const isFuture = useMemo(() => (visita ? !isVisitaPast(visita) : false), [visita]);
 
   async function handleConcluir() {
     if (!visita) return;
@@ -129,13 +128,13 @@ export default function VisualizarVisita() {
       const now = new Date().toISOString();
       const { error } = await supabase
         .from("visitas")
-        .update({ is_past: true, data_visita: now })
+        .update({ concluida_em: now, is_past: true })
         .eq("id", visita.id)
         .eq("group_id", activeGroupId);
       if (error) throw error;
 
       toast.success("Visita marcada como concluída");
-      setVisita((prev) => (prev ? { ...prev, is_past: true, data_visita: now } : prev));
+      setVisita((prev) => (prev ? { ...prev, concluida_em: now, is_past: true } : prev));
     } catch (e) {
       console.error(e);
       toast.error("Erro ao concluir visita");
@@ -174,7 +173,7 @@ export default function VisualizarVisita() {
             <div className="min-w-0">
               <p className="text-sm font-semibold text-foreground truncate">Visita</p>
               <p className="text-[11px] text-muted-foreground truncate">
-                {visita ? (visita.is_past ? "Passada" : "Futura") : ""}
+                {visita ? (getVisitaStatus(visita) === "realizada" ? "Realizada" : getVisitaStatus(visita) === "atrasada" ? "Atrasada" : "Agendada") : ""}
               </p>
             </div>
           </div>
