@@ -342,7 +342,7 @@ const getFrequenciaStatus = (percentual: number, contexto: "geral" | "mensal" = 
             </div>
 
             <div className="flex-1 min-w-0">
-              <h2 className="text-xl md:text-2xl font-semibold truncate">{membro.nome}</h2>
+              <h2 className="text-xl md:text-2xl font-semibold line-clamp-2 break-words" title={membro.nome}>{membro.nome}</h2>
               <p className="text-sm text-muted-foreground mt-1">
                 Este membro foi inativado e não exibe mais detalhes.
               </p>
@@ -397,7 +397,7 @@ const getFrequenciaStatus = (percentual: number, contexto: "geral" | "mensal" = 
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-xl md:text-2xl font-semibold truncate">{membro.nome}</h2>
+            <h2 className="text-xl md:text-2xl font-semibold line-clamp-2 break-words" title={membro.nome}>{membro.nome}</h2>
             <div className="mt-2.5 md:mt-3 flex flex-wrap gap-1.5 md:gap-2">
               {idade !== null && (
                 <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px] md:px-3 md:py-1 md:text-xs">

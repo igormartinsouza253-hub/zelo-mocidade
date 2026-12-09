@@ -1,4 +1,5 @@
 import React from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Award,
@@ -39,6 +40,11 @@ const MENU_PAGES: DockItem[] = [
 export function MobileBottomNav() {
   const location = useLocation();
   const currentPath = location.pathname;
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   const isActive = (path: string) => {
     if (path === "/") return currentPath === "/";
@@ -79,7 +85,7 @@ export function MobileBottomNav() {
           </div>
         </div>
 
-        <Popover>
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
             {(() => {
               const fixedActive = FIXED_DOCK.some((item) => isActive(item.url));
@@ -115,6 +121,7 @@ export function MobileBottomNav() {
                   <NavLink
                     key={item.id}
                     to={item.url}
+                    onClick={() => setMenuOpen(false)}
                     className="flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card/72 p-2.5 transition-colors hover:bg-accent/40"
                   >
                     <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[var(--shadow-card)]">

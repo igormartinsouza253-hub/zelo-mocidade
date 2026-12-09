@@ -833,7 +833,7 @@ export default function MobileEstatisticasReunioes() {
                   <div key={`${insight.label}-${insight.title}`} className="border-t border-border/40 px-1 py-2.5 first:border-t-0 first:pt-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-foreground">{insight.title}</p>
+                        <p className="text-sm font-semibold text-foreground break-words" title={insight.title}>{insight.title}</p>
                         <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
                           {insight.label}: {insight.description}
                         </p>

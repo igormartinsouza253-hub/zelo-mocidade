@@ -67,6 +67,7 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       manifest: {
+        id: "/",
         name: "Zelo Mocidade",
         short_name: "Zelo",
         description: "Gestão e controle de frequência para Reunião de Jovens.",

@@ -143,7 +143,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
 
   const { user, signOut } = useAuth();
   const { profile } = useCurrentProfile();
-  const { activeGroupId, activeGroup, loading: loadingGroup } = useActiveGroup();
+  const { activeGroupId, activeGroup, loading: loadingGroup, role } = useActiveGroup();
   const { isOffline } = useOfflineMode();
   const isViewportMobile = useIsMobile();
   const heartbeatWarningAtRef = useRef(0);
@@ -805,7 +805,15 @@ function AppLayoutShell({ children }: AppLayoutProps) {
               <button type="button" onClick={() => navigate("/configuracoes")} className={`topbar-expand-action topbar-square-action ${isSettingsPage ? "is-active keep-label" : ""}`} aria-label="Configurações"><Settings /><span className="topbar-action-label">Configurações</span></button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><button type="button" className="topbar-expand-action" aria-label="Conta"><Avatar className="topbar-action-avatar h-5 w-5"><AvatarImage src={profile?.avatar_url || undefined} /><AvatarFallback className="text-[9px]">{(profile?.username || user?.email || "U").charAt(0).toUpperCase()}</AvatarFallback></Avatar><span className="topbar-action-label">Conta</span></button></DropdownMenuTrigger>
-                <DropdownMenuContent align="end"><DropdownMenuItem onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" />Sair</DropdownMenuItem></DropdownMenuContent>
+                <DropdownMenuContent align="end">
+                  <div className="px-2 py-1.5 text-xs">
+                    <p className="font-semibold text-foreground truncate">{profile?.username || user?.email || "Conta"}</p>
+                    {user?.email ? <p className="text-muted-foreground truncate">{user.email}</p> : null}
+                    {role ? <p className="text-muted-foreground">Papel: {role === "admin" ? "Administrador" : "Membro"}</p> : null}
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onClick={handleSignOut}><LogOut className="mr-2 h-4 w-4" />Sair</DropdownMenuItem>
+                </DropdownMenuContent>
               </DropdownMenu>
             </div>
           </header>
@@ -857,6 +865,12 @@ function AppLayoutShell({ children }: AppLayoutProps) {
                           </button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
+                          <div className="px-2 py-1.5 text-xs">
+                            <p className="font-semibold text-foreground truncate">{profile?.username || user?.email || "Conta"}</p>
+                            {user?.email ? <p className="text-muted-foreground truncate">{user.email}</p> : null}
+                            {role ? <p className="text-muted-foreground">Papel: {role === "admin" ? "Administrador" : "Membro"}</p> : null}
+                          </div>
+                          <DropdownMenuSeparator />
                           <DropdownMenuItem onClick={() => navigate("/configuracoes")} className="cursor-pointer">
                             <Settings className="h-4 w-4 mr-2" />
                             {"Configura\u00e7\u00f5es"}

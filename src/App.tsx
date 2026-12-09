@@ -8,6 +8,7 @@ import { useThemeColorMeta } from "@/hooks/useThemeColorMeta";
 import { ActiveGroupProvider } from "@/hooks/useActiveGroup";
 import { OfflineProvider } from "@/hooks/useOfflineMode";
 import { OfflineSynchronizer } from "@/components/OfflineSynchronizer";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 
 const queryClient = new QueryClient();
 
@@ -23,6 +24,7 @@ const App = () => {
           <BrowserRouter>
             <ActiveGroupProvider>
               <OfflineSynchronizer />
+              <PwaInstallPrompt />
               <AppRoutes />
             </ActiveGroupProvider>
           </BrowserRouter>
