@@ -205,6 +205,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
   const [isNotificationsDrawerOpen, setIsNotificationsDrawerOpen] = useState(false);
   const [activeNotification, setActiveNotification] = useState<{ id: string; title: string; message: string; entity_type: string | null; entity_id: string | null } | null>(null);
   const promptedNotificationsRef = useRef(new Set<string>());
+  const notificationTouchStartRef = useRef<{ x: number; y: number } | null>(null);
   const [desktopSearchOpen, setDesktopSearchOpen] = useState(false);
   const [desktopSearchQuery, setDesktopSearchQuery] = useState("");
   const desktopSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -276,12 +277,14 @@ function AppLayoutShell({ children }: AppLayoutProps) {
     let mounted = true;
 
     const loadUnreadNotifications = async () => {
-      const { count, error } = await supabase
+      let query = supabase
         .from("notifications")
         .select("id", { count: "exact", head: true })
         .eq("user_id", user.id)
         .gte("created_at", new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString())
         .is("read_at", null);
+      if (activeGroupId) query = query.or(`group_id.eq.${activeGroupId},group_id.is.null`);
+      const { count, error } = await query;
 
       if (!error && mounted) {
         setUnreadNotifications(count ?? 0);
@@ -305,7 +308,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
       mounted = false;
       supabase.removeChannel(channel);
     };
-  }, [user?.id]);
+  }, [user?.id, activeGroupId]);
 
   useEffect(() => {
     if (!user?.id || !activeGroupId) return;
@@ -336,8 +339,10 @@ function AppLayoutShell({ children }: AppLayoutProps) {
           filter: `user_id=eq.${user.id}`,
         },
         (payload) => {
-          const incoming = payload.new as { id?: string; title?: string; message?: string; entity_type?: string | null; entity_id?: string | null };
+          const incoming = payload.new as { id?: string; title?: string; message?: string; entity_type?: string | null; entity_id?: string | null; group_id?: string | null };
           if (!incoming?.title || !incoming?.message) return;
+          // Só mostra notificações do grupo atual.
+          if (activeGroupId && incoming.group_id && incoming.group_id !== activeGroupId) return;
 
           if (document.visibilityState === "visible") {
             toast(incoming.title, {
@@ -358,17 +363,70 @@ function AppLayoutShell({ children }: AppLayoutProps) {
     };
   }, [user?.id, activeGroupId, navigate]);
 
+  // Fecha o banner automaticamente após alguns segundos.
+  useEffect(() => {
+    if (!activeNotification) return;
+    const timer = window.setTimeout(() => setActiveNotification(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [activeNotification]);
+
   useEffect(() => {
     if (!user?.id) return;
     let mounted = true;
     const checkUnread = async () => {
-      const { data } = await supabase.from("notifications").select("id,title,message,entity_type,entity_id")
+      let query = supabase.from("notifications").select("id,title,message,entity_type,entity_id,group_id,metadata")
         .eq("user_id", user.id).gte("created_at", new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString()).is("read_at", null).order("created_at", { ascending: false }).limit(20);
+      if (activeGroupId) query = query.or(`group_id.eq.${activeGroupId},group_id.is.null`);
+      const { data } = await query;
       if (!mounted || !data?.length) return;
-      const next = data.find((item) => !promptedNotificationsRef.current.has(item.id));
+      // Ignora aniversários com mais de 7 dias (não entrega notificação atrasada).
+      const recent = data.filter((item) => {
+        if (item.entity_type !== "birthday") return true;
+        const dateStr = (item.metadata as { date?: string } | null)?.date;
+        if (!dateStr) return true;
+        const parts = dateStr.split("/");
+        if (parts.length !== 3) return true;
+        const birthday = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+        birthday.setHours(0, 0, 0, 0);
+        const spStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+        const [y, m, d] = spStr.split("-").map(Number);
+        const today = new Date(y, m - 1, d);
+        today.setHours(0, 0, 0, 0);
+        const diffDays = Math.round((today.getTime() - birthday.getTime()) / 86400000);
+        return Math.abs(diffDays) <= 7;
+      });
+      const next = recent.find((item) => !promptedNotificationsRef.current.has(item.id));
       if (!next) return;
       promptedNotificationsRef.current.add(next.id);
-      setActiveNotification(next);
+      // Recomputa o título a partir da data do aniversário, para não mostrar
+      // "Hoje é aniversário" quando a data já passou ou ainda não chegou.
+      let display = next;
+      if (next.entity_type === "birthday") {
+        const dateStr = (next as { metadata?: { date?: string } }).metadata?.date;
+        if (dateStr) {
+          const parts = dateStr.split("/");
+          if (parts.length === 3) {
+            const birthday = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+            birthday.setHours(0, 0, 0, 0);
+            const spStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+            const [y, m, d] = spStr.split("-").map(Number);
+            const today = new Date(y, m - 1, d);
+            today.setHours(0, 0, 0, 0);
+            let offset = Math.round((birthday.getTime() - today.getTime()) / 86400000);
+            const metaOffset = (next as { metadata?: { offset_days?: number } }).metadata?.offset_days;
+            if (typeof metaOffset === "number") offset = metaOffset;
+            const memberName = (next as { metadata?: { member_name?: string } }).metadata?.member_name || "";
+            let title = next.title;
+            if (offset === 0) title = `Hoje é aniversário de ${memberName}! 🎂`;
+            else if (offset === 1) title = `Amanhã é aniversário de ${memberName}! 🎂`;
+            else if (offset === -1) title = `Ontem foi aniversário de ${memberName}! 🎂`;
+            else if (offset > 1) title = `Em ${offset} dias é aniversário de ${memberName}! 🎂`;
+            else if (offset < -1) title = `Há ${Math.abs(offset)} dias foi aniversário de ${memberName}! 🎂`;
+            display = { ...next, title };
+          }
+        }
+      }
+      setActiveNotification(display);
     };
     void checkUnread();
     const onFocus = () => void checkUnread();
@@ -379,7 +437,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
     };
-  }, [user?.id]);
+  }, [user?.id, activeGroupId]);
 
   // Heartbeat (presença por grupo): atualiza last_seen_at periodicamente no DB
   useEffect(() => {
@@ -876,7 +934,18 @@ function AppLayoutShell({ children }: AppLayoutProps) {
       ) : null}
 
       {activeNotification && (
-        <div className="fixed inset-x-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-[70] mx-auto max-w-lg rounded-2xl border border-border bg-card p-4 shadow-xl" role="status">
+        <div className="fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+9.25rem)] z-[70] mx-auto max-w-lg rounded-2xl border border-border bg-card p-4 shadow-xl md:inset-x-auto md:bottom-6 md:right-6 md:mx-0" role="status"
+          onTouchStart={(e) => { const t = e.touches[0]; notificationTouchStartRef.current = { x: t.clientX, y: t.clientY }; }}
+          onTouchEnd={(e) => {
+            const start = notificationTouchStartRef.current;
+            notificationTouchStartRef.current = null;
+            if (!start) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - start.x;
+            const dy = t.clientY - start.y;
+            if (dy > 50 || Math.abs(dx) > 80) setActiveNotification(null);
+          }}
+        >
           <div className="flex items-start gap-3">
             <Bell className="mt-1 h-5 w-5 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
@@ -887,7 +956,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
                 <button type="button" className="rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted" onClick={() => setActiveNotification(null)}>Depois</button>
               </div>
             </div>
-            <button type="button" aria-label="Fechar notificação" className="rounded p-1 text-muted-foreground" onClick={() => setActiveNotification(null)}>×</button>
+            <button type="button" aria-label="Fechar notificação" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-lg text-muted-foreground hover:bg-muted" onClick={() => setActiveNotification(null)}>×</button>
           </div>
         </div>
       )}

@@ -82,6 +82,14 @@ interface Cargo {
   nome: string;
 }
 
+interface ResumoFrequencia {
+  membro_id: string;
+  presencas: number | null;
+  presencas_mes: number | null;
+  presencas_trimestre: number | null;
+  ausencias_consecutivas: number | null;
+}
+
 type SortOption = "nome" | "idade" | "frequencia";
 type SortDirection = "asc" | "desc";
 
@@ -553,6 +561,39 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
           .limit(4),
       ]);
 
+      // Caminho rápido: uma única chamada agrega tudo no banco.
+      const { data: resumoData, error: resumoError } = await supabase.rpc(
+        "membros_frequencia_resumo" as any,
+        { p_group_id: activeGroupId } as any,
+      );
+
+      if (!resumoError && resumoData) {
+        const resumoPorMembro = new Map<string, ResumoFrequencia>();
+        for (const linha of resumoData as ResumoFrequencia[]) {
+          resumoPorMembro.set(linha.membro_id, linha);
+        }
+
+        setMembros(
+          (membrosData || []).map((membro) => {
+            const resumo = resumoPorMembro.get(membro.id);
+            const presencasMes = Number(resumo?.presencas_mes ?? 0);
+
+            return {
+              ...membro,
+              presencas: Number(resumo?.presencas ?? 0),
+              taxaMensalPorcentagem: reunioesMes ? Math.round((presencasMes / reunioesMes) * 100) : 0,
+              presencasTrimestre: Number(resumo?.presencas_trimestre ?? 0),
+              alertaAusencias: Number(resumo?.ausencias_consecutivas ?? 0) > 3,
+            };
+          }),
+        );
+        return;
+      }
+
+      if (resumoError) {
+        console.warn("Resumo de frequência indisponível, usando consultas individuais:", resumoError.message);
+      }
+
       const membrosComPresencas = await Promise.all(
         (membrosData || []).map(async (membro) => {
           const [{ count }, { count: presencasMes }, { count: presencasTrimestre }] = await Promise.all([
@@ -722,22 +763,26 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
     }
   };
 
-  const filteredMembros = sortMembros(
-    membros.filter((membro) => {
-      if (!showInactive && membro.ativo === false) return false;
+  const filteredMembros = useMemo(
+    () =>
+      sortMembros(
+        membros.filter((membro) => {
+          if (!showInactive && membro.ativo === false) return false;
 
-      const termo = search.toLowerCase().trim();
-      const matchesSearch =
-        !termo ||
-        membro.nome.toLowerCase().includes(termo) ||
-        (membro.telefone ?? "").toLowerCase().includes(termo) ||
-        (membro.faixa_etaria ?? "").toLowerCase().includes(termo) ||
-        (membro.cargos ?? []).some((cargo) => cargo.toLowerCase().includes(termo));
-      const matchesCargo =
-        selectedCargos.length === 0 || selectedCargos.some((cargo) => membro.cargos?.includes(cargo));
-      const matchesFaixa = selectedFaixas.length === 0 || selectedFaixas.includes(membro.faixa_etaria);
-      return matchesSearch && matchesCargo && matchesFaixa;
-    }),
+          const termo = search.toLowerCase().trim();
+          const matchesSearch =
+            !termo ||
+            membro.nome.toLowerCase().includes(termo) ||
+            (membro.telefone ?? "").toLowerCase().includes(termo) ||
+            (membro.faixa_etaria ?? "").toLowerCase().includes(termo) ||
+            (membro.cargos ?? []).some((cargo) => cargo.toLowerCase().includes(termo));
+          const matchesCargo =
+            selectedCargos.length === 0 || selectedCargos.some((cargo) => membro.cargos?.includes(cargo));
+          const matchesFaixa = selectedFaixas.length === 0 || selectedFaixas.includes(membro.faixa_etaria);
+          return matchesSearch && matchesCargo && matchesFaixa;
+        }),
+      ),
+    [membros, search, showInactive, selectedCargos, selectedFaixas, sortBy, sortDirection],
   );
 
   const activeMobileFilters = [
@@ -1130,11 +1175,11 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
             <div className="md:pt-1 h-full overflow-hidden">
               <div
                 className={cn(
-                    "h-full space-y-3 overflow-y-auto animate-fade-in md:pb-4 md:pr-2",
-                    isMobile && "mx-auto w-full max-w-[22rem]",
+                    "h-full overflow-y-auto animate-fade-in md:pb-4 md:pr-2",
+                    isMobile && "mx-auto w-full max-w-[22rem] space-y-3",
                     isMobile
                       ? "scrollbar-none mx-auto w-full max-w-[22rem] pb-[calc(env(safe-area-inset-bottom)+11rem)] pr-0"
-                      : "scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 pb-16",
+                      : "scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 w-full grid grid-cols-1 lg:grid-cols-2 gap-3 pb-16",
                 )}
               >
                 {filteredMembros.map((membro) => (
@@ -1261,7 +1306,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
                               <span className="truncate">{getMemberSummaryParts(membro).join(" • ")}</span>
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                              <span>Últimos 3 meses:</span>
+                              <span>Presenças em 3 meses:</span>
                               <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                                 {membro.presencasTrimestre ?? 0}
                               </span>
@@ -1273,7 +1318,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
                               {membro.faixa_etaria}
                             </p>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                              <span>Últimos 3 meses:</span>
+                              <span>Presenças em 3 meses:</span>
                               <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                                 {membro.presencasTrimestre ?? 0}
                               </span>

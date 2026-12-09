@@ -31,3 +31,7 @@ dist-ssr
 playwright-report/
 test-results/
 .secrets/
+
+# Design scan screenshots (generated locally)
+design-*.png
+design-*.jpg

@@ -5,6 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.Security
 
 function ConvertTo-Base64Url([byte[]]$Bytes) {
   return [Convert]::ToBase64String($Bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_')
@@ -73,11 +74,16 @@ if (-not (Test-Path -LiteralPath $configPath)) {
       $publicBytes[0] = 4
       [Array]::Copy($parameters.Q.X, 0, $publicBytes, 1, 32)
       [Array]::Copy($parameters.Q.Y, 0, $publicBytes, 33, 32)
+      $rng = New-Object System.Security.Cryptography.RNGCryptoServiceProvider
+      $secretBytes = New-Object byte[] 32
+      $rng.GetBytes($secretBytes)
+      $rng.Dispose()
+      $pushDispatchSecret = ([System.BitConverter]::ToString($secretBytes) -replace '-', '').ToLowerInvariant()
       $config = [ordered]@{
         VAPID_PUBLIC_KEY = ConvertTo-Base64Url $publicBytes
         VAPID_PRIVATE_KEY = ConvertTo-Base64Url $parameters.D
         VAPID_SUBJECT = 'mailto:suporte@zelo.app'
-        PUSH_DISPATCH_SECRET = [Convert]::ToHexString([System.Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+        PUSH_DISPATCH_SECRET = $pushDispatchSecret
       }
       Set-Content -LiteralPath $configPath -Value (Protect-Config ($config | ConvertTo-Json -Compress)) -NoNewline
       Write-Output "Gerado novo par VAPID e segredo de despacho. A configuração está protegida por DPAPI para este usuário Windows."

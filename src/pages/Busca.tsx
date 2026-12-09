@@ -27,6 +27,7 @@ interface ReuniaoResult {
 
 interface NotaResult {
   id: string;
+  titulo?: string | null;
   conteudo: string;
   created_at: string;
 }
@@ -80,9 +81,9 @@ export default function Busca() {
           .limit(30),
         supabase
           .from("notas")
-          .select("id, conteudo, created_at")
+          .select("id, titulo, conteudo, created_at")
           .eq("group_id", groupId)
-          .ilike("conteudo", pattern)
+          .or(`titulo.ilike.${pattern},conteudo.ilike.${pattern}`)
           .order("created_at", { ascending: false })
           .limit(30),
       ]);
@@ -336,8 +337,13 @@ export default function Busca() {
                   >
                     <div>
                       <p className="text-sm font-medium text-foreground">
-                        {getNotaPreview(nota.conteudo)}
+                        {nota.titulo?.trim() || getNotaPreview(nota.conteudo)}
                       </p>
+                      {nota.titulo?.trim() ? (
+                        <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                          {getNotaPreview(nota.conteudo)}
+                        </p>
+                      ) : null}
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {new Date(nota.created_at).toLocaleString("pt-BR", {
                           day: "2-digit",

@@ -49,7 +49,7 @@ export function MobileBottomNav() {
     <nav className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-50 flex justify-center px-4 md:hidden">
       <div className="pointer-events-auto flex w-full max-w-[22rem] items-end gap-2">
         <div className="min-w-0 flex-1 rounded-3xl border border-border/65 bg-background/95 shadow-[var(--shadow-card)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/90">
-          <div className="flex h-16 items-center gap-1.5 px-2 py-2">
+          <div className="flex h-16 items-center gap-1 px-1.5 py-2">
             {FIXED_DOCK.map((item) => {
               const active = isActive(item.url);
               const Icon = item.icon;
@@ -69,7 +69,7 @@ export function MobileBottomNav() {
                     }`}
                   >
                     <Icon className="h-5 w-5" />
-                    <span className="mt-1 text-[10px] font-semibold leading-none">
+                    <span className="mt-1 whitespace-nowrap text-[9px] font-semibold leading-none tracking-tight">
                       {item.label}
                     </span>
                   </div>
@@ -90,11 +90,11 @@ export function MobileBottomNav() {
               return (
                 <button
                   type="button"
-                  className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-3xl border border-border/65 bg-background/95 text-foreground shadow-[var(--shadow-card)] backdrop-blur-xl transition-colors hover:bg-accent/40 supports-[backdrop-filter]:bg-background/90"
+                  className="flex h-16 w-[4.5rem] shrink-0 flex-col items-center justify-center rounded-3xl border border-border/65 bg-background/95 text-foreground shadow-[var(--shadow-card)] backdrop-blur-xl transition-colors hover:bg-accent/40 supports-[backdrop-filter]:bg-background/90"
                   aria-label={fixedActive ? "Abrir menu" : `Abrir menu (${label})`}
                 >
                   <MenuIcon className="h-5 w-5" />
-                  <span className="mt-1 max-w-[3.25rem] truncate text-[10px] font-semibold leading-none">
+                  <span className="mt-1 whitespace-nowrap text-[9px] font-semibold leading-none tracking-tight">
                     {label}
                   </span>
                 </button>

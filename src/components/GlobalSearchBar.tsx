@@ -123,9 +123,9 @@ export function GlobalSearchBar() {
           .limit(5),
         supabase
           .from("notas")
-          .select("id, conteudo, created_at")
+          .select("id, titulo, conteudo, created_at")
           .eq("group_id", activeGroupId)
-          .ilike("conteudo", pattern)
+          .or(`titulo.ilike.${pattern},conteudo.ilike.${pattern}`)
           .order("created_at", { ascending: false })
           .limit(5),
       ]);
@@ -164,14 +164,15 @@ export function GlobalSearchBar() {
       }
 
       if (!notasResp.error && notasResp.data) {
-        notasResp.data.forEach((n: { id: string; conteudo: string }) => {
+        notasResp.data.forEach((n: { id: string; titulo?: string | null; conteudo: string }) => {
           const cleaned = stripHtml(n.conteudo);
-          if (!cleaned) return;
+          const titulo = n.titulo?.trim();
+          if (!cleaned && !titulo) return;
           const preview = cleaned.length > 80 ? `${cleaned.slice(0, 80)}…` : cleaned;
           dbSuggestions.push({
             id: `nota-${n.id}`,
-            label: preview,
-            subtitle: "Nota",
+            label: titulo || preview,
+            subtitle: titulo && preview ? preview : "Nota",
             type: "nota",
             action: "navigate",
             href: `/notas/editar/${n.id}`,

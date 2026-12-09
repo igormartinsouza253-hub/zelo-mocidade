@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type PointerEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatDistanceToNow } from "date-fns";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bell, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/drawer";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useActiveGroup } from "@/hooks/useActiveGroup";
 
 type NotificationRow = {
   id: string;
@@ -25,6 +26,7 @@ type NotificationRow = {
   entity_type: string | null;
   entity_id: string | null;
   metadata: Record<string, unknown> | null;
+  group_id?: string | null;
 };
 
 type Props = {
@@ -32,6 +34,47 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   userId: string;
 };
+
+function saoPauloToday(): Date {
+  const str = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const [y, m, d] = str.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function recomputeBirthdayTitle(item: NotificationRow): string {
+  if (item.entity_type !== "birthday") return item.title;
+  const meta = (item.metadata ?? null) as { date?: string; member_name?: string; offset_days?: number } | null;
+  const memberName = meta?.member_name || "";
+  let offset: number;
+  if (typeof meta?.offset_days === "number") {
+    offset = meta.offset_days;
+  } else {
+    const dateStr = meta?.date;
+    if (!dateStr) return item.title;
+    const parts = dateStr.split("/");
+    if (parts.length !== 3) return item.title;
+    const birthday = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+    birthday.setHours(0, 0, 0, 0);
+    offset = Math.round((birthday.getTime() - saoPauloToday().getTime()) / 86400000);
+  }
+  if (offset === 0) return `Hoje é aniversário de ${memberName}! 🎂`;
+  if (offset === 1) return `Amanhã é aniversário de ${memberName}! 🎂`;
+  if (offset === -1) return `Ontem foi aniversário de ${memberName}! 🎂`;
+  if (offset > 1) return `Em ${offset} dias é aniversário de ${memberName}! 🎂`;
+  if (offset < -1) return `Há ${Math.abs(offset)} dias foi aniversário de ${memberName}! 🎂`;
+  return item.title;
+}
+
+function formatCreatedAt(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  }
+  return format(d, "d 'de' MMM.", { locale: ptBR });
+}
 
 function resolveNotificationHref(item: NotificationRow) {
   if (item.entity_type === "user_feedback") return "/configuracoes/super-admin";
@@ -97,10 +140,8 @@ function SwipeNotificationItem({
     setDeltaX(0);
   };
 
-  const createdLabel = formatDistanceToNow(new Date(item.created_at), {
-    addSuffix: true,
-    locale: ptBR,
-  });
+  const createdLabel = formatCreatedAt(item.created_at);
+  const displayTitle = recomputeBirthdayTitle(item);
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-border">
@@ -118,7 +159,7 @@ function SwipeNotificationItem({
         className="relative z-10 w-full bg-card px-3 py-3 text-left transition-transform"
       >
         <div className="mb-1 flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold">{item.title}</p>
+          <p className="text-sm font-semibold">{displayTitle}</p>
           {!item.read_at && (
             <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-medium text-secondary-foreground">
               Nova
@@ -135,6 +176,7 @@ function SwipeNotificationItem({
 export function HomeNotificationsDrawer({ open, onOpenChange, userId }: Props) {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
+  const { activeGroupId } = useActiveGroup();
   const [loading, setLoading] = useState(false);
   const [notifications, setNotifications] = useState<NotificationRow[]>([]);
 
@@ -146,13 +188,15 @@ export function HomeNotificationsDrawer({ open, onOpenChange, userId }: Props) {
   const loadNotifications = async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("notifications")
-        .select("id, title, message, created_at, read_at, entity_type, entity_id, metadata")
+        .select("id, title, message, created_at, read_at, entity_type, entity_id, metadata, group_id")
         .eq("user_id", userId)
         .gte("created_at", new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString())
         .order("created_at", { ascending: false })
         .limit(50);
+      if (activeGroupId) query = query.or(`group_id.eq.${activeGroupId},group_id.is.null`);
+      const { data, error } = await query;
 
       if (error) throw error;
       setNotifications(((data as any[]) ?? []) as NotificationRow[]);
@@ -168,7 +212,7 @@ export function HomeNotificationsDrawer({ open, onOpenChange, userId }: Props) {
     if (!open) return;
     void loadNotifications();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, userId]);
+  }, [open, userId, activeGroupId]);
 
   const markAsRead = async (id: string) => {
     const nowIso = new Date().toISOString();

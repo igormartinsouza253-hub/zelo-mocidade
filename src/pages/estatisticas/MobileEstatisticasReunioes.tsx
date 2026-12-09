@@ -56,11 +56,14 @@ type TopFrequentMember = {
   foto_url?: string | null;
 };
 
+type InsightTone = "positive" | "negative" | "neutral";
+
 type MonthlyInsight = {
   label: string;
   title: string;
   description: string;
   value: string;
+  tone: InsightTone;
 };
 
 function FullscreenChartDialog({
@@ -571,6 +574,7 @@ export default function MobileEstatisticasReunioes() {
           title: "Sem reuniões registradas",
           description: "Os insights aparecem automaticamente quando houver reuniões no grupo atual.",
           value: "0",
+          tone: "neutral",
         },
       ];
     }
@@ -593,7 +597,18 @@ export default function MobileEstatisticasReunioes() {
     const currentAverage = monthRows.length ? Math.round(currentTotal / monthRows.length) : 0;
     const previousAverage = previousRows.length ? Math.round(previousTotal / previousRows.length) : 0;
     const difference = currentAverage - previousAverage;
-    const differenceLabel = previousRows.length ? `${difference >= 0 ? "+" : ""}${difference}` : "novo";
+    const differenceLabel = previousRows.length
+      ? difference > 0
+        ? `+${difference}`
+        : String(difference)
+      : "novo";
+    const differenceTone: InsightTone = !previousRows.length
+      ? "neutral"
+      : difference > 0
+        ? "positive"
+        : difference < 0
+          ? "negative"
+          : "neutral";
 
     const categoryTotals = attendanceCategories
       .map((category) => ({
@@ -632,6 +647,7 @@ export default function MobileEstatisticasReunioes() {
           ? `Média de ${currentAverage} participantes por reunião no mês atual.`
           : `Média de ${currentAverage} participantes nas reuniões deste mês.`,
         value: differenceLabel,
+        tone: differenceTone,
       },
     ];
 
@@ -641,6 +657,7 @@ export default function MobileEstatisticasReunioes() {
         title: categoryTotals[0].category,
         description: "Maior volume de presenças no mês atual.",
         value: String(categoryTotals[0].total),
+        tone: "neutral",
       });
     }
 
@@ -650,6 +667,7 @@ export default function MobileEstatisticasReunioes() {
         title: biggestDrop.category,
         description: "Teve queda em relação ao mês anterior.",
         value: `-${biggestDrop.drop}`,
+        tone: "negative",
       });
     } else {
       insights.push({
@@ -657,6 +675,7 @@ export default function MobileEstatisticasReunioes() {
         title: stats.percentualGeral >= 50 ? "Frequência saudável" : "Acompanhar frequência",
         description: "Baseado na média geral de presença do grupo.",
         value: `${stats.percentualGeral}%`,
+        tone: "neutral",
       });
     }
 
@@ -675,7 +694,7 @@ export default function MobileEstatisticasReunioes() {
           <div className="grid grid-cols-3 gap-2">
             <Card className="rounded-2xl border-border/50 bg-card shadow-[var(--shadow-card)]">
               <CardContent className="p-3">
-                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Média</p>
+                <p className="text-[10px] font-medium text-muted-foreground">Média</p>
                 <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">{stats.mediaTotal}</p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">por reunião</p>
               </CardContent>
@@ -683,7 +702,7 @@ export default function MobileEstatisticasReunioes() {
 
             <Card className="rounded-2xl border-border/50 bg-card shadow-[var(--shadow-card)]">
               <CardContent className="p-3">
-                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Reuniões</p>
+                <p className="text-[10px] font-medium text-muted-foreground">Reuniões</p>
                 <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">{filteredChartData.length}</p>
                 <p className="mt-0.5 text-[10px] text-muted-foreground">no período</p>
               </CardContent>
@@ -691,7 +710,7 @@ export default function MobileEstatisticasReunioes() {
 
             <Card className="rounded-2xl border-border/50 bg-card shadow-[var(--shadow-card)]">
               <CardContent className="p-3">
-                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Frequência</p>
+                <p className="text-[10px] font-medium text-muted-foreground">Frequência</p>
                 <p className="mt-1 text-xl font-bold text-foreground tabular-nums">{stats.percentualGeral}%</p>
                 <div className="mt-1">
                   <Progress value={stats.percentualGeral} className="h-1.5 rounded-full bg-muted overflow-hidden" />
@@ -709,8 +728,7 @@ export default function MobileEstatisticasReunioes() {
                   <Sparkles className="h-5 w-5" />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">Insights automáticos</p>
-                  <h2 className="mt-1 text-sm font-semibold text-foreground">Atualiza todo mês</h2>
+                  <h2 className="text-sm font-semibold text-foreground">Insights do mês</h2>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Leitura gerada com base nas reuniões mais recentes do grupo atual.
                   </p>
@@ -719,14 +737,23 @@ export default function MobileEstatisticasReunioes() {
 
               <div className="mt-3 space-y-2">
                 {monthlyInsights.map((insight) => (
-                  <div key={`${insight.label}-${insight.title}`} className="rounded-2xl border border-border/50 bg-muted/10 px-3 py-2.5">
+                  <div key={`${insight.label}-${insight.title}`} className="border-t border-border/40 px-1 py-2.5 first:border-t-0 first:pt-0">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{insight.label}</p>
-                        <p className="mt-1 truncate text-sm font-semibold text-foreground">{insight.title}</p>
-                        <p className="mt-0.5 text-xs leading-snug text-muted-foreground">{insight.description}</p>
+                        <p className="truncate text-sm font-semibold text-foreground">{insight.title}</p>
+                        <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+                          {insight.label}: {insight.description}
+                        </p>
                       </div>
-                      <span className="inline-flex min-w-[42px] shrink-0 items-center justify-center rounded-full bg-primary/15 px-2 py-1 text-xs font-bold text-primary tabular-nums">
+                      <span
+                        className={`inline-flex min-w-[42px] shrink-0 items-center justify-center rounded-full px-2 py-1 text-xs font-bold tabular-nums ${
+                          insight.tone === "positive"
+                            ? "bg-primary/15 text-primary"
+                            : insight.tone === "negative"
+                              ? "bg-destructive/10 text-destructive"
+                              : "bg-muted text-muted-foreground"
+                        }`}
+                      >
                         {insight.value}
                       </span>
                     </div>
@@ -742,8 +769,7 @@ export default function MobileEstatisticasReunioes() {
             <div className="p-3">
               <div className="flex items-end justify-between gap-3 px-1">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Participação</p>
-                  <h2 className="mt-1 text-sm font-semibold text-foreground">Reuniões, faixas e tendência</h2>
+                  <h2 className="text-sm font-semibold text-foreground">Reuniões, faixas e tendência</h2>
                 </div>
               </div>
 
@@ -757,8 +783,7 @@ export default function MobileEstatisticasReunioes() {
                     <CarouselItem className="pl-2">
                       <div className={slideHeightClass + " w-full min-w-0"}>
                         <div className="px-1">
-                          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Distribuição</p>
-                          <p className="mt-1 text-xs text-muted-foreground">Toque para ver detalhes por reunião</p>
+                          <p className="text-xs text-muted-foreground">Toque para ver detalhes por reunião</p>
                         </div>
 
                         <div className="mt-3 grid grid-cols-2 gap-2">
@@ -792,10 +817,10 @@ export default function MobileEstatisticasReunioes() {
                           </div>
                         </div>
 
-                        <div className="mt-3 rounded-2xl border border-border/50 bg-muted/20 p-3">
+                        <div className="mt-3 border-t border-border/40 pt-3">
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">
+                              <p className="text-[10px] font-medium text-muted-foreground">
                                 Faixas visíveis
                               </p>
                               <p className="mt-1 text-xs text-muted-foreground">
@@ -845,17 +870,17 @@ export default function MobileEstatisticasReunioes() {
                         </div>
 
                         <div className="mt-3 grid grid-cols-2 gap-2">
-                          <div className="rounded-2xl border border-border/50 bg-muted/10 px-3 py-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Média visível</p>
+                          <div className="px-1 py-1">
+                            <p className="text-[10px] font-medium text-muted-foreground">Média visível</p>
                             <p className="mt-1 text-lg font-bold tabular-nums text-foreground">{mediaVisivelNoPeriodo}</p>
                           </div>
-                          <div className="rounded-2xl border border-border/50 bg-muted/10 px-3 py-2">
-                            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Reuniões</p>
+                          <div className="px-1 py-1">
+                            <p className="text-[10px] font-medium text-muted-foreground">Reuniões</p>
                             <p className="mt-1 text-lg font-bold tabular-nums text-foreground">{filteredChartData.length}</p>
                           </div>
                         </div>
 
-                        <div className="relative mt-3 h-[230px] rounded-2xl border border-border/50 bg-muted/10 p-2">
+                        <div className="relative mt-3 h-[230px] p-0">
                           <ResponsiveContainer width="100%" height="100%">
                             <BarChart data={filteredChartData} margin={{ top: 8, right: 6, left: -18, bottom: 8 }} barCategoryGap="24%">
                               <CartesianGrid vertical={false} strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.22} />
@@ -951,11 +976,11 @@ export default function MobileEstatisticasReunioes() {
                     <CarouselItem className="pl-2">
                       <div className={slideHeightClass + " w-full min-w-0"}>
                         <div className="px-1">
-                          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Faixas</p>
+                          <p className="text-[10px] font-medium text-muted-foreground">Faixas</p>
                           <h3 className="mt-1 text-sm font-semibold text-foreground">Média vs total de membros</h3>
                         </div>
 
-                        <div className="mt-3 rounded-2xl border border-border/50 bg-muted/20 p-3">
+                        <div className="mt-3 border-t border-border/40 pt-3">
                           <div className="grid grid-cols-2 gap-2">
                             <div>
                               <Select value={avgStartPeriod} onValueChange={setAvgStartPeriod}>
@@ -1085,7 +1110,7 @@ export default function MobileEstatisticasReunioes() {
                     <CarouselItem className="pl-2">
                       <div className={slideHeightClass + " w-full min-w-0"}>
                         <div className="px-1">
-                          <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Tendência</p>
+                          <p className="text-[10px] font-medium text-muted-foreground">Tendência</p>
                           <h3 className="mt-1 text-sm font-semibold text-foreground">Média mensal (12 meses)</h3>
                         </div>
 
@@ -1152,7 +1177,7 @@ export default function MobileEstatisticasReunioes() {
           <Card className="rounded-3xl border-border/50 bg-card shadow-[var(--shadow-card)] overflow-hidden">
             <CardContent className="p-3">
               <div className="px-1">
-                <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Orações</p>
+                <p className="text-[10px] font-medium text-muted-foreground">Orações</p>
                 <h2 className="mt-1 text-sm font-semibold text-foreground">Quem mais ora</h2>
               </div>
 
@@ -1204,7 +1229,7 @@ export default function MobileEstatisticasReunioes() {
             <CardContent className="p-3">
               <div className="flex items-center justify-between gap-3 px-1">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Membros</p>
+                  <p className="text-[10px] font-medium text-muted-foreground">Membros</p>
                   <h2 className="mt-1 text-sm font-semibold text-foreground">Mais frequentes</h2>
                 </div>
               </div>
@@ -1280,7 +1305,7 @@ export default function MobileEstatisticasReunioes() {
             <CardContent className="p-3">
               <div className="flex items-center justify-between gap-3 px-1">
                 <div>
-                  <p className="text-[10px] font-semibold tracking-[0.14em] uppercase text-muted-foreground">Reuniões</p>
+                  <p className="text-[10px] font-medium text-muted-foreground">Reuniões</p>
                   <h2 className="mt-1 text-sm font-semibold text-foreground">Últimas 5</h2>
                 </div>
                 <Button variant="outline" className="h-9 rounded-2xl" onClick={() => navigate("/reunioes")}>Ver todas</Button>

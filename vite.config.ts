@@ -26,6 +26,10 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // O bundle atual passa de 2MiB; aumentamos o limite para evitar falha no build.
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // ExcelJS e jsPDF (~1,3 MB) só existem para exportar planilha/PDF. Fora do
+        // precache, instalação e atualização do PWA ficam bem mais leves; o
+        // runtimeCaching abaixo os guarda a partir do primeiro uso.
+        globIgnores: ["**/*exceljs*.js", "**/*jspdf*.js"],
         // Mantém um ponto de entrada estável para notificações push em segundo plano.
         importScripts: ["/push-sw.js"],
         navigateFallback: "index.html",
@@ -37,6 +41,22 @@ export default defineConfig(({ mode }) => ({
               cacheName: "zelo-offline-media-v2",
               expiration: {
                 maxEntries: 1000,
+                maxAgeSeconds: 60 * 60 * 24 * 180,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
+            // Chunks de exportação ficam fora do precache; aqui são guardados depois
+            // da primeira carga para que exportar volte a funcionar offline.
+            urlPattern: /\/assets\/(?:exceljs|jspdf)[^/]*\.js$/i,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "zelo-offline-export-v1",
+              expiration: {
+                maxEntries: 8,
                 maxAgeSeconds: 60 * 60 * 24 * 180,
               },
               cacheableResponse: {

@@ -509,7 +509,6 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
         <div className="grid h-full min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3">
           <section className="flex min-h-[4.25rem] items-center justify-between gap-4 rounded-[20px] border border-border/60 bg-card/90 px-5 py-3 shadow-none">
             <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground">Visão geral do grupo</p>
               <h1 className="truncate text-xl font-extrabold text-foreground">Estatísticas e insights</h1>
               <p className="truncate text-xs text-muted-foreground">Acompanhe participação, reuniões e evolução do grupo em um só lugar.</p>
             </div>
@@ -667,7 +666,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                     <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-10 pt-0">
                       <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border/60 bg-background/50 p-3">
                         <div className="mb-2 flex items-center justify-between">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Quem mais orou</p>
+                          <p className="text-[11px] font-medium text-muted-foreground">Quem mais orou</p>
                           <Heart className="h-4 w-4 text-primary" />
                         </div>
                         <div className="min-h-0 space-y-1.5 overflow-y-auto scrollbar-none">
@@ -683,7 +682,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
 
                       <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border/60 bg-background/50 p-3">
                         <div className="mb-2 flex items-center justify-between">
-                          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Palavras recentes</p>
+                          <p className="text-[11px] font-medium text-muted-foreground">Palavras recentes</p>
                           <BookOpen className="h-4 w-4 text-primary" />
                         </div>
                         <div className="min-h-0 space-y-1.5 overflow-y-auto scrollbar-none">

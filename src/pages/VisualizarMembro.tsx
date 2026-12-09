@@ -237,6 +237,42 @@ const VisualizarMembro = () => {
           Editar informações
         </Button>
       ) : undefined,
+      // O topbar desktop só renderiza desktopTopbarActions; sem isso as ações
+      // ficavam visíveis apenas no dock mobile.
+      desktopTopbarActions: !isMobile ? (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate(`/membros/editar/${membro.id}`)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[14px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <Edit className="h-3.5 w-3.5" />
+            Editar
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[14px] bg-secondary text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                aria-label="Ações do membro"
+                title="Ações do membro"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => navigate("/membros")}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Voltar aos membros
+              </DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onClick={handleDelete}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Excluir ou inativar membro
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : undefined,
       secondaryActions: !isMobile ? (
         <>
           <Button type="button" variant="outline" onClick={() => navigate("/membros")} className="gap-2">

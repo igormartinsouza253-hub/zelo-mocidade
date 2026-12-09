@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { formatDistanceToNow } from "date-fns";
+import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Bell, CheckCheck, Send, Smartphone } from "lucide-react";
 import { toast } from "sonner";
@@ -41,10 +41,52 @@ type NotificationRow = {
   entity_type: string | null;
   entity_id: string | null;
   metadata: Record<string, unknown> | null;
+  group_id?: string | null;
 };
 
 interface NotificationSettingsSectionProps {
   compact?: boolean;
+}
+
+function saoPauloToday(): Date {
+  const str = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const [y, m, d] = str.split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function recomputeBirthdayTitle(item: NotificationRow): string {
+  if (item.entity_type !== "birthday") return item.title;
+  const meta = (item.metadata ?? null) as { date?: string; member_name?: string; offset_days?: number } | null;
+  const memberName = meta?.member_name || "";
+  let offset: number;
+  if (typeof meta?.offset_days === "number") {
+    offset = meta.offset_days;
+  } else {
+    const dateStr = meta?.date;
+    if (!dateStr) return item.title;
+    const parts = dateStr.split("/");
+    if (parts.length !== 3) return item.title;
+    const birthday = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
+    birthday.setHours(0, 0, 0, 0);
+    offset = Math.round((birthday.getTime() - saoPauloToday().getTime()) / 86400000);
+  }
+  if (offset === 0) return `Hoje é aniversário de ${memberName}! 🎂`;
+  if (offset === 1) return `Amanhã é aniversário de ${memberName}! 🎂`;
+  if (offset === -1) return `Ontem foi aniversário de ${memberName}! 🎂`;
+  if (offset > 1) return `Em ${offset} dias é aniversário de ${memberName}! 🎂`;
+  if (offset < -1) return `Há ${Math.abs(offset)} dias foi aniversário de ${memberName}! 🎂`;
+  return item.title;
+}
+
+function formatCreatedAt(iso: string): string {
+  const d = new Date(iso);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  }
+  return format(d, "d 'de' MMM.", { locale: ptBR });
 }
 
 export function NotificationSettingsSection({ compact = false }: NotificationSettingsSectionProps) {
@@ -121,13 +163,15 @@ export function NotificationSettingsSection({ compact = false }: NotificationSet
     if (!user) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
+      let query = supabase
         .from("notifications")
-        .select("id, title, message, type, created_at, read_at, entity_type, entity_id, metadata")
+        .select("id, title, message, type, created_at, read_at, entity_type, entity_id, metadata, group_id")
         .eq("user_id", user.id)
         .gte("created_at", new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString())
         .order("created_at", { ascending: false })
         .limit(50);
+      if (activeGroupId) query = query.or(`group_id.eq.${activeGroupId},group_id.is.null`);
+      const { data, error } = await query;
 
       if (error) throw error;
       setNotifications(((data as any[]) ?? []) as NotificationRow[]);
@@ -304,7 +348,7 @@ export function NotificationSettingsSection({ compact = false }: NotificationSet
     if (!user) return;
     void Promise.all([loadPreferences(), loadNotifications()]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.id]);
+  }, [user?.id, activeGroupId]);
 
   useEffect(() => {
     const supported = typeof window !== "undefined" && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -451,10 +495,8 @@ export function NotificationSettingsSection({ compact = false }: NotificationSet
           ) : (
             <div className="space-y-2">
               {notifications.map((item) => {
-                const createdLabel = formatDistanceToNow(new Date(item.created_at), {
-                  addSuffix: true,
-                  locale: ptBR,
-                });
+                const createdLabel = formatCreatedAt(item.created_at);
+                const displayTitle = recomputeBirthdayTitle(item);
 
                 return (
                   <button
@@ -468,7 +510,7 @@ export function NotificationSettingsSection({ compact = false }: NotificationSet
                     className={`${compact ? "rounded-lg" : "rounded-xl"} w-full border border-border/50 bg-muted/10 p-3 text-left transition-colors hover:bg-accent/40`}
                   >
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <p className={compact ? "text-xs font-semibold" : "text-sm font-semibold"}>{item.title}</p>
+                      <p className={compact ? "text-xs font-semibold" : "text-sm font-semibold"}>{displayTitle}</p>
                       {!item.read_at && <Badge variant="secondary">Nova</Badge>}
                     </div>
                     <p className={compact ? "text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>{item.message}</p>
