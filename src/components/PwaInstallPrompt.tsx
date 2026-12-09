@@ -49,7 +49,7 @@ export function PwaInstallPrompt() {
           className="text-muted-foreground"
           onClick={() => setVisible(false)}
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>
