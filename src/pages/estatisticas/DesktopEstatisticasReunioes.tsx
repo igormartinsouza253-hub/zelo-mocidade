@@ -747,8 +747,20 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                 <CarouselItem className="h-full pl-0">
                   <Card className="flex h-full min-h-0 flex-col overflow-hidden rounded-[20px] border-border/60 bg-card/90 shadow-none">
                     <CardHeader className="flex-none px-4 pb-3 pt-3 pr-24">
-                      <CardTitle className="flex items-center gap-2 text-lg font-semibold"><Users className="h-4 w-4 text-primary" />Presença por faixa etária</CardTitle>
-                      <p className="text-xs text-muted-foreground">Média de presentes comparada ao total cadastrado.</p>
+                      <div className="flex items-center justify-between gap-3">
+                        <CardTitle className="flex items-center gap-2 text-lg font-semibold"><Users className="h-4 w-4 text-primary" />Presença por faixa etária</CardTitle>
+                        <Select value={periodoRapido} onValueChange={(v) => setPeriodoRapido(v as PeriodoFrequencia)}>
+                          <SelectTrigger className="h-8 w-32 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="1m">{PERIODO_LABEL["1m"]}</SelectItem>
+                            <SelectItem value="3m">{PERIODO_LABEL["3m"]}</SelectItem>
+                            <SelectItem value="1y">{PERIODO_LABEL["1y"]}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <p className="text-xs text-muted-foreground">Média de presentes comparada ao total cadastrado. Período: {PERIODO_LABEL[periodoRapido]}.</p>
                     </CardHeader>
                     <CardContent className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-0 scrollbar-none">
                       {stats.mediaPorFaixa.length ? (
