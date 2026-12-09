@@ -389,7 +389,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString + 'T00:00:00');
-    return date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+    return date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'short' });
   };
 
   const loadMainChartData = async () => {

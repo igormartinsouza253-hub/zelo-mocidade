@@ -2,6 +2,22 @@
  * Faz parse de datas locais no formato YYYY-MM-DD (ou ISO com horário)
  * sem sofrer deslocamento de timezone.
  */
+export const SAO_PAULO_TZ = "America/Sao_Paulo";
+
+const getSaoPauloOffset = (dateUtc: Date): string => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: SAO_PAULO_TZ,
+    timeZoneName: "shortOffset",
+  }).formatToParts(dateUtc);
+  const tz = parts.find((p) => p.type === "timeZoneName")?.value ?? "GMT-3";
+  const m = tz.match(/GMT([+-])(\d{1,2})(?::?(\d{2}))?/);
+  if (!m) return "-03:00";
+  const sign = m[1];
+  const hh = m[2].padStart(2, "0");
+  const mm = (m[3] ?? "00").padStart(2, "0");
+  return `${sign}${hh}:${mm}`;
+};
+
 const parseLocalDate = (value: string): Date | null => {
   if (!value) return null;
 
@@ -48,8 +64,25 @@ export const formatDateShort = (dateString: string): string => {
  * Converte uma data do formato Date para YYYY-MM-DD
  */
 export const dateToString = (date: Date): string => {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+  return date.toLocaleDateString("en-CA", { timeZone: SAO_PAULO_TZ });
+};
+
+/**
+ * Converte um Date para o valor de input datetime-local em America/Sao_Paulo.
+ */
+export const toDatetimeLocalValue = (date: Date): string => {
+  return date.toLocaleString("sv-SE", { timeZone: SAO_PAULO_TZ }).slice(0, 16).replace(" ", "T");
+};
+
+/**
+ * Interpreta um valor datetime-local como horário de America/Sao_Paulo.
+ */
+export const parseDatetimeLocalAsSaoPaulo = (value: string): Date => {
+  const v = value.trim();
+  if (!v) return new Date(NaN);
+  const withSeconds = v.length === 16 ? `${v}:00` : v;
+  const datePart = withSeconds.slice(0, 10);
+  const probe = new Date(`${datePart}T12:00:00Z`);
+  const offset = getSaoPauloOffset(probe);
+  return new Date(`${withSeconds}${offset}`);
 };

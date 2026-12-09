@@ -256,6 +256,7 @@ export default function Notas() {
   const formatDate = (iso: string) => {
     const date = new Date(iso);
     return date.toLocaleString("pt-BR", {
+      timeZone: "America/Sao_Paulo",
       day: "2-digit",
       month: "2-digit",
       year: "numeric",
@@ -382,7 +383,7 @@ export default function Notas() {
         nota.reuniao_tema,
         nota.author_name,
         ...(nota.tags || []),
-        nota.reuniao_data ? new Date(nota.reuniao_data).toLocaleDateString("pt-BR") : null,
+        nota.reuniao_data ? new Date(nota.reuniao_data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" }) : null,
         formatDate(nota.created_at),
       ]
         .filter(Boolean)
@@ -473,7 +474,7 @@ export default function Notas() {
           <SelectItem value="todas">Todas as reuniões</SelectItem>
           {reunioesDisponiveis.map((r) => (
             <SelectItem key={r.id} value={r.id}>
-              {new Date(r.data).toLocaleDateString("pt-BR")} {r.tema ? `- ${r.tema}` : ""}
+              {new Date(r.data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })} {r.tema ? `- ${r.tema}` : ""}
             </SelectItem>
           ))}
         </SelectContent>
@@ -803,7 +804,7 @@ export default function Notas() {
                               {nota.membro_nome && <p>Membro: {nota.membro_nome}</p>}
                               {nota.reuniao_data && (
                                 <p>
-                                  Reunião: {new Date(nota.reuniao_data).toLocaleDateString("pt-BR")}
+                                  Reunião: {new Date(nota.reuniao_data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
                                   {nota.reuniao_tema ? ` - ${nota.reuniao_tema}` : ""}
                                 </p>
                               )}
@@ -881,7 +882,7 @@ export default function Notas() {
                         {nota.membro_nome && <p>Membro: {nota.membro_nome}</p>}
                         {nota.reuniao_data && (
                           <p>
-                            Reunião: {new Date(nota.reuniao_data).toLocaleDateString("pt-BR")}
+                            Reunião: {new Date(nota.reuniao_data).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
                             {nota.reuniao_tema ? ` - ${nota.reuniao_tema}` : ""}
                           </p>
                         )}

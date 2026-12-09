@@ -43,6 +43,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Plus, Trash2, Pencil, RefreshC
 import { VisitDetailsDialog, type VisitDetailsDialogData } from "@/components/calendario/VisitDetailsDialog";
 import { EventDetailsDrawer, type EventDetailsDrawerData } from "@/components/calendario/EventDetailsDrawer";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { toDatetimeLocalValue, parseDatetimeLocalAsSaoPaulo } from "@/lib/date-utils";
 import "../Calendario.css";
 
 type EventoTipo = "ajuntamento" | "saida" | "visita";
@@ -219,16 +220,6 @@ const withDragAndDrop = (
 );
 
 const DnDCalendar = withDragAndDrop<CalendarItem, object>(BigCalendar);
-
-function toDatetimeLocalValue(date: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const yyyy = date.getFullYear();
-  const mm = pad(date.getMonth() + 1);
-  const dd = pad(date.getDate());
-  const hh = pad(date.getHours());
-  const mi = pad(date.getMinutes());
-  return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-}
 
 function safeInterval(n: unknown) {
   const val = typeof n === "number" ? n : Number(n);
@@ -1349,8 +1340,8 @@ export default function Calendario() {
   const validateForm = () => {
     if (!form.titulo.trim()) return "Informe um título";
     if (form.tipo === "visita" && !form.membroVisitadoId) return "Selecione o membro visitado";
-    const inicio = new Date(form.inicio);
-    const fim = new Date(form.fim);
+    const inicio = parseDatetimeLocalAsSaoPaulo(form.inicio);
+    const fim = parseDatetimeLocalAsSaoPaulo(form.fim);
     if (!Number.isFinite(inicio.getTime())) return "Data/hora de início inválida";
     if (!Number.isFinite(fim.getTime())) return "Data/hora de fim inválida";
     if (fim <= inicio) return "A data/hora de fim deve ser depois do início";
@@ -1385,8 +1376,8 @@ export default function Calendario() {
       local: form.local.trim() ? form.local.trim() : null,
       membro_visitado_id: form.tipo === "visita" ? form.membroVisitadoId : null,
       dia_inteiro: form.diaInteiro,
-      data_inicio: new Date(form.inicio).toISOString(),
-      data_fim: new Date(form.fim).toISOString(),
+      data_inicio: parseDatetimeLocalAsSaoPaulo(form.inicio).toISOString(),
+      data_fim: parseDatetimeLocalAsSaoPaulo(form.fim).toISOString(),
       recorrencia:
         form.recorrenciaTipo === "nenhuma"
           ? null

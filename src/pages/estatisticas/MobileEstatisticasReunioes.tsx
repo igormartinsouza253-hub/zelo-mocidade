@@ -238,7 +238,7 @@ export default function MobileEstatisticasReunioes() {
 
   const formatDate = (dateString: string) => {
     const date = new Date(dateString + "T00:00:00");
-    return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+    return date.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "short" });
   };
 
   const toggleCategory = (category: string) => {
@@ -352,10 +352,10 @@ export default function MobileEstatisticasReunioes() {
 
       if (membersPeriod === "1m") {
         const cutoff = new Date(now.getFullYear(), now.getMonth() - 1, now.getDate());
-        cutoffIso = cutoff.toISOString().slice(0, 10);
+        cutoffIso = cutoff.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
       } else if (membersPeriod === "3m") {
         const cutoff = new Date(now.getFullYear(), now.getMonth() - 3, now.getDate());
-        cutoffIso = cutoff.toISOString().slice(0, 10);
+        cutoffIso = cutoff.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
       }
 
       let meetingIdSet: Set<string> | null = null;

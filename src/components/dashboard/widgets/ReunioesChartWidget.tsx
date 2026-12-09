@@ -297,7 +297,7 @@ export const ReunioesChartWidget = ({
     }
 
     const day = String(parsed.getDate()).padStart(2, "0");
-    const month = parsed.toLocaleString("pt-BR", { month: "long" }).toUpperCase();
+    const month = parsed.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", month: "long" }).toUpperCase();
 
     return {
       day,

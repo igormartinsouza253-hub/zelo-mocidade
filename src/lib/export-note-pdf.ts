@@ -17,8 +17,8 @@ export async function exportNotePdf({ title, html, author, createdAt }: ExportNo
   const resolvedTitle = resolveNoteTitle(title, html);
   const resolvedAuthor = author?.trim() || "Usuário";
   const formattedDate = createdAt
-    ? new Date(createdAt).toLocaleString("pt-BR")
-    : new Date().toLocaleString("pt-BR");
+    ? new Date(createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
+    : new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
 
   pdf.setProperties({ title: resolvedTitle, author: resolvedAuthor, subject: "Nota exportada pelo Zelo" });
   pdf.setFont("helvetica", "bold");

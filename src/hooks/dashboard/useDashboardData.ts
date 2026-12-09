@@ -279,7 +279,7 @@ export function useDashboardData() {
       let reunioesPeriodoIds: string[] = [];
 
       if (cutoffDate) {
-        const cutoffIso = cutoffDate.toISOString().slice(0, 10);
+        const cutoffIso = cutoffDate.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
         const { data: reunioesPeriodo } = await supabase
           .from("reunioes")
           .select("id, data")

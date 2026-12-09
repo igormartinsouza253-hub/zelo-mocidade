@@ -148,6 +148,7 @@ export function GlobalSearchBar() {
       if (!reunioesResp.error && reunioesResp.data) {
         reunioesResp.data.forEach((r: { id: string; data: string; tema: string | null }) => {
           const date = new Date(r.data).toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
             day: "2-digit",
             month: "2-digit",
             year: "numeric",

@@ -437,14 +437,14 @@ const VisualizarMembro = () => {
         .from("reunioes")
         .select("*", { count: "exact", head: true })
         .eq("group_id", activeGroupId)
-        .gte("data", umMesAtras.toISOString().split("T")[0]);
+        .gte("data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
       const { count: presencasMes } = await supabase
         .from("presencas")
         .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
         .eq("membro_id", id)
         .eq("group_id", activeGroupId)
-        .gte("reunioes.data", umMesAtras.toISOString().split("T")[0]);
+        .gte("reunioes.data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
       const taxaMensal = reunioesMes ? ((presencasMes || 0) / reunioesMes) * 100 : 0;
 
@@ -459,7 +459,7 @@ const VisualizarMembro = () => {
         .from("reunioes")
         .select("id, data")
         .eq("group_id", activeGroupId)
-        .gte("data", seisMesesAtras.toISOString().split("T")[0])
+        .gte("data", seisMesesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }))
         .order("data", { ascending: true });
 
       const presencasDatas = new Set(

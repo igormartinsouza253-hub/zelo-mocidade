@@ -25,7 +25,7 @@ function formatUltimaReuniao(ultimaReuniao: string) {
   const data = new Date(ano, mes - 1, dia);
   const day = String(data.getDate()).padStart(2, "0");
   const month = data
-    .toLocaleString("pt-BR", { month: "short" })
+    .toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", month: "short" })
     .toUpperCase()
     .slice(0, 3);
 

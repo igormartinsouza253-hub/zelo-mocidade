@@ -560,10 +560,10 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
 
         const umMesAtras = new Date();
         umMesAtras.setDate(umMesAtras.getDate() - 30);
-        const desde = umMesAtras.toISOString().split("T")[0];
+        const desde = umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
         const tresMesesAtras = new Date();
         tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3);
-        const desdeTrimestre = tresMesesAtras.toISOString().split("T")[0];
+        const desdeTrimestre = tresMesesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 
         const [{ count: reunioesMes }, { data: ultimasReunioes }] = await Promise.all([
           supabase

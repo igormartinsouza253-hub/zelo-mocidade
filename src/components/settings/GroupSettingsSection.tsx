@@ -428,7 +428,7 @@ export function GroupSettingsSection() {
                         <div className="space-y-0.5">
                           <p className="text-sm text-foreground truncate">{request.username}</p>
                           <p className="text-xs text-muted-foreground">
-                            Solicitação em {new Date(request.createdAt).toLocaleString("pt-BR")}
+                            Solicitação em {new Date(request.createdAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2">

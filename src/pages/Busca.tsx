@@ -156,7 +156,7 @@ export default function Busca() {
 
   const formatDate = (date: string) => {
     const d = new Date(date);
-    return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+    return d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" });
   };
 
   const getNotaPreview = (html: string) => {
@@ -346,6 +346,7 @@ export default function Busca() {
                       ) : null}
                       <p className="text-xs text-muted-foreground mt-0.5">
                         {new Date(nota.created_at).toLocaleString("pt-BR", {
+                          timeZone: "America/Sao_Paulo",
                           day: "2-digit",
                           month: "2-digit",
                           year: "numeric",

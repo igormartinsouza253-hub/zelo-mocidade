@@ -19,18 +19,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { toDatetimeLocalValue, parseDatetimeLocalAsSaoPaulo } from "@/lib/date-utils";
 
 type EventoTipo = "ajuntamento" | "saida" | "visita";
-
-function toDatetimeLocalValue(date: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const yyyy = date.getFullYear();
-  const mm = pad(date.getMonth() + 1);
-  const dd = pad(date.getDate());
-  const hh = pad(date.getHours());
-  const mi = pad(date.getMinutes());
-  return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-}
 
 type Props = {
   open: boolean;
@@ -118,8 +109,8 @@ export function MobileEventUpsertDialog({
 
     setSaving(true);
     try {
-      const start = new Date(inicio);
-      const end = new Date(fim);
+      const start = parseDatetimeLocalAsSaoPaulo(inicio);
+      const end = parseDatetimeLocalAsSaoPaulo(fim);
 
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
         toast.error("Datas inválidas.");

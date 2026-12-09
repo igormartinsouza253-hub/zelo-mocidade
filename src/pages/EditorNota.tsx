@@ -1813,7 +1813,7 @@ const EditorNota = () => {
                 {versions.length === 0 ? <p className="text-xs text-muted-foreground">O histórico aparecerá após as edições.</p> : versions.map((version) => (
                   <div key={version.id} className="rounded-xl border border-border/60 bg-background/55 p-2">
                     <p className="truncate text-[11px] font-semibold">{version.author_name || "Usuário"}</p>
-                    <p className="mt-0.5 text-[10px] text-muted-foreground">{new Date(version.created_at).toLocaleString("pt-BR")}</p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">{new Date(version.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</p>
                   </div>
                 ))}
               </div>
@@ -2158,7 +2158,7 @@ const EditorNota = () => {
                         <div className="mb-1 flex items-center justify-between gap-2">
                           <p className="text-xs font-semibold text-foreground">{comment.author_name || "Usuario"}</p>
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-muted-foreground">{new Date(comment.created_at).toLocaleString("pt-BR")}</span>
+                            <span className="text-[11px] text-muted-foreground">{new Date(comment.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
                             {(isAdmin || comment.user_id === user?.id) ? (
                               <Button type="button" variant="ghost" size="icon" className="h-7 w-7" onClick={() => deleteComment(comment)}>
                                 <Trash2 className="h-3.5 w-3.5" />
@@ -2199,7 +2199,7 @@ const EditorNota = () => {
                 {versions.map((version) => (
                   <div key={version.id} className="flex items-center justify-between gap-3 rounded-2xl border border-border/60 bg-background/70 px-3 py-2">
                     <span className="text-sm text-muted-foreground">{version.author_name || "Usuario"}</span>
-                    <span className="text-xs text-muted-foreground">{new Date(version.created_at).toLocaleString("pt-BR")}</span>
+                    <span className="text-xs text-muted-foreground">{new Date(version.created_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</span>
                   </div>
                 ))}
               </CardContent>

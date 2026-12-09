@@ -1433,7 +1433,7 @@ const Configuracoes = () => {
                                   {isOnline
                                     ? "Online agora"
                                     : lastSeen
-                                      ? `Offline • Última vez online em ${new Date(lastSeen).toLocaleString("pt-BR")}`
+                                      ? `Offline • Última vez online em ${new Date(lastSeen).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}`
                                       : "Offline • Nenhum registro nesta sessão"}
                                 </p>
                               </div>
@@ -2643,7 +2643,7 @@ const Configuracoes = () => {
                                       {isOnline
                                         ? 'Online agora'
                                         : lastSeen
-                                          ? `Offline • Última vez online em ${new Date(lastSeen).toLocaleString('pt-BR')}`
+                                          ? `Offline • Última vez online em ${new Date(lastSeen).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
                                           : 'Offline • Nenhum registro nesta sessão'}
                                     </p>
                                   </div>
@@ -2724,7 +2724,7 @@ const Configuracoes = () => {
                                   </div>
                                   <div>
                                     {lastSeen
-                                      ? `Última atividade em ${new Date(lastSeen).toLocaleString('pt-BR')}`
+                                      ? `Última atividade em ${new Date(lastSeen).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
                                       : 'Sem registros nesta sessão'}
                                   </div>
                                 </div>
