@@ -659,6 +659,8 @@ function AppLayoutShell({ children }: AppLayoutProps) {
           ? { label: "Nova visita", href: "/visitas/nova", icon: Handshake }
           : location.pathname.startsWith("/notas")
             ? { label: "Nova nota", href: "/notas/nova", icon: FileText }
+        : location.pathname.startsWith("/cargos")
+          ? { label: "Novo cargo", href: "/cargos?new=1", icon: Award }
         : null;
   const isSettingsPage = location.pathname.startsWith("/configuracoes");
 
@@ -712,6 +714,9 @@ function AppLayoutShell({ children }: AppLayoutProps) {
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" sideOffset={10} className="w-52 rounded-xl p-1.5">
+                    <DropdownMenuItem disabled={isOffline} onClick={() => navigate("/cargos?new=1")} className="h-10 cursor-pointer rounded-lg font-medium">
+                      <Award className="mr-2 h-4 w-4" /> Novo cargo
+                    </DropdownMenuItem>
                     <DropdownMenuItem disabled={isOffline} onClick={() => navigate("/reunioes/nova")} className="h-10 cursor-pointer rounded-lg font-medium">
                       <Handshake className="mr-2 h-4 w-4" /> Nova reunião
                     </DropdownMenuItem>

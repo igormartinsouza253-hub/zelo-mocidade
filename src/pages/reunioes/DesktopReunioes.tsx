@@ -50,6 +50,17 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Reuniao {
   id: string;
@@ -308,6 +319,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
   // seleção por pressão (mobile)
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const formatDateMobile = (date: string) => {
     const d = new Date(date + "T00:00:00");
@@ -806,35 +818,47 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
     applyFiltersAndSort();
   }, [applyFiltersAndSort]);
 
-  const handleDeleteReuniao = async (id: string) => {
-    const confirmDelete = window.confirm(
-      "Tem certeza que deseja excluir esta reunião? Esta ação não pode ser desfeita.",
-    );
-    if (!confirmDelete) return;
+  const { deleting, deleteReuniao } = useDeleteReuniao((deletedId) => {
+    setReunioes((prev) => prev.filter((r) => r.id !== deletedId));
+    setFilteredReunioes((prev) => prev.filter((r) => r.id !== deletedId));
+    setSelectedReuniao((current) => (current?.id === deletedId ? null : current));
+    setSelectedIds((prev) => prev.filter((item) => item !== deletedId));
+    setPendingDeleteId(null);
+  });
 
-    try {
-      const { error: presencasError } = await supabase
-        .from("presencas")
-        .delete()
-        .eq("reuniao_id", id);
+  const handleDeleteReuniao = (id: string) => setPendingDeleteId(id);
 
-      if (presencasError) throw presencasError;
+  const deleteReuniaoDialog = (
+    <AlertDialog
+            open={pendingDeleteId !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingDeleteId(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tem certeza que deseja excluir esta reunião? Esta ação não pode ser desfeita e todos os
+                  registros de presença serão removidos.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={deleting}
+                  onClick={() => {
+                    if (pendingDeleteId) void deleteReuniao(pendingDeleteId, activeGroupId);
+                  }}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Excluir
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+  );
 
-      const { error: reunioesError } = await supabase.from("reunioes").delete().eq("id", id);
-
-      if (reunioesError) throw reunioesError;
-
-      toast.success("Reunião excluída com sucesso.");
-      setReunioes((prev) => prev.filter((r) => r.id !== id));
-      setFilteredReunioes((prev) => prev.filter((r) => r.id !== id));
-      if (selectedReuniao?.id === id) {
-        setSelectedReuniao(null);
-      }
-    } catch (error) {
-      console.error("Erro ao excluir reunião:", error);
-      toast.error("Erro ao excluir reunião");
-    }
-  };
 
   const getMeetingTitle = (reuniao: Reuniao) => formatDateLocal(reuniao.data);
 
@@ -1115,6 +1139,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
             </Card>
           ) : null}
         </div>
+        {deleteReuniaoDialog}
       </div>
     );
   }
@@ -1620,6 +1645,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
           )}
         </div>
       </div>
+      {deleteReuniaoDialog}
+
     </div>
   );
 };

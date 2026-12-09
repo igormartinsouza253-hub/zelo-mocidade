@@ -23,6 +23,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
+import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { cn } from "@/lib/utils";
 
 const ENABLE_MEETING_SUMMARY_SLIDES = false;
@@ -84,6 +85,7 @@ const VisualizarReuniao = () => {
   const navigate = useNavigate();
   const { id } = useParams();
   const { activeGroupId } = useActiveGroup();
+  const { deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const isMobile = useIsMobile();
   const [reuniao, setReuniao] = useState<ReuniaoData | null>(null);
   const [membrosPresentes, setMembrosPresentes] = useState<Membro[]>([]);
@@ -696,13 +698,7 @@ const VisualizarReuniao = () => {
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                onClick={async () => {
-                  if (!id) return;
-                  await supabase.from("presencas").delete().eq("reuniao_id", id);
-                  const { error } = await supabase.from("reunioes").delete().eq("id", id);
-                  if (error) throw error;
-                  navigate("/reunioes");
-                }}
+                onClick={() => void deleteReuniao(id, activeGroupId)}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 Excluir
@@ -1164,13 +1160,7 @@ const VisualizarReuniao = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={async () => {
-                if (!id) return;
-                await supabase.from("presencas").delete().eq("reuniao_id", id);
-                const { error } = await supabase.from("reunioes").delete().eq("id", id);
-                if (error) throw error;
-                navigate("/reunioes");
-              }}
+              onClick={() => void deleteReuniao(id, activeGroupId)}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Excluir

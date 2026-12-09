@@ -29,6 +29,7 @@ import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
 import { PrayerMemberPicker } from "@/components/reunioes/PrayerMemberPicker";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 
 // Lista de livros da Bíblia com seus capítulos
 const bibliaLivros: Record<string, number> = {
@@ -71,6 +72,7 @@ const DetalhesReuniao = () => {
   const isMobile = useIsMobile();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const { deleting, deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const formRef = useRef<HTMLFormElement | null>(null);
   const [loading, setLoading] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
@@ -124,6 +126,20 @@ const DetalhesReuniao = () => {
       primaryActions: isMobile ? null : (
         <Button type="button" onClick={() => formRef.current?.requestSubmit()} disabled={loading}>
           {loading ? "Salvando..." : "Salvar"}
+        </Button>
+      ),
+      // O topbar desktop só renderiza desktopTopbarActions.
+      desktopTopbarActions: isMobile ? undefined : (
+        <Button
+          type="button"
+          variant="destructive"
+          size="icon"
+          onClick={() => setShowDeleteDialog(true)}
+          disabled={loading}
+          title="Excluir reunião"
+          aria-label="Excluir reunião"
+        >
+          <Trash2 className="h-4 w-4" />
         </Button>
       ),
     });
@@ -360,32 +376,6 @@ const DetalhesReuniao = () => {
     } catch (error) {
       console.error("Erro ao atualizar reunião:", error);
       toast.error("Erro ao atualizar reunião");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    setLoading(true);
-
-    try {
-      // Primeiro deletar as presenças
-      if (!reuniaoGroupId) {
-        throw new Error("missing_group_id");
-      }
-
-      await supabase.from("presencas").delete().eq("reuniao_id", id).eq("group_id", reuniaoGroupId);
-
-      // Depois deletar a reunião
-      const { error } = await supabase.from("reunioes").delete().eq("id", id).eq("group_id", reuniaoGroupId);
-
-      if (error) throw error;
-
-      toast.success("Reunião excluída com sucesso!");
-      navigate("/reunioes");
-    } catch (error) {
-      console.error("Erro ao excluir reunião:", error);
-      toast.error("Erro ao excluir reunião");
     } finally {
       setLoading(false);
     }
@@ -778,6 +768,16 @@ const DetalhesReuniao = () => {
         </form>
       </div>
       <MobileActionBar floating>
+        <Button
+          type="button"
+          variant="destructive"
+          className="col-span-2 gap-2"
+          onClick={() => setShowDeleteDialog(true)}
+          disabled={loading}
+        >
+          <Trash2 className="h-4 w-4" />
+          Excluir reunião
+        </Button>
         <Button type="button" variant="outline" onClick={() => navigate("/reunioes")} disabled={loading}>
           Cancelar
         </Button>
@@ -798,7 +798,8 @@ const DetalhesReuniao = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={() => void deleteReuniao(id, reuniaoGroupId)}
+              disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Excluir
