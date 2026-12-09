@@ -25,7 +25,8 @@ interface ReunioesChartWidgetProps {
     totalReunioes: number;
     mediaPresenca: number;
     ultimaReuniao: string;
-    percentualGeral: number;
+    /** null quando não há membros ativos no denominador. */
+    percentualGeral: number | null;
   };
   reunioesRecentes: {
     data: string;
@@ -145,7 +146,9 @@ export const ReunioesChartWidget = ({
     : [];
 
   const totalSelecionado = selectedReuniao?.total ?? 0;
-  const clampedFrequency = Math.max(0, Math.min(100, dashboardSummary?.percentualGeral || 0));
+  const percentualBruto = dashboardSummary?.percentualGeral ?? null;
+  const clampedFrequency = Math.max(0, Math.min(100, percentualBruto ?? 0));
+  const semAtivos = percentualBruto === null;
 
   const scheduleNavigate = () => {
     if (!isLarge) return;
@@ -362,7 +365,12 @@ export const ReunioesChartWidget = ({
       { value: padStat(dashboardSummary.totalReunioes), label: "Reuniões", helper: "Registradas" },
       { value: padStat(recitativosMedios), label: "Recitativos", helper: "Média por reunião" },
       { value: ultimaDashboard?.day ?? "--", label: ultimaDashboard?.month ?? "Última", helper: "Última reunião" },
-      { value: padStat(clampedFrequency), label: frequencyTone.label, helper: "Percentual de frequência", tone: frequencyTone },
+      {
+        value: semAtivos ? "—" : padStat(clampedFrequency),
+        label: semAtivos ? "Sem ativos" : frequencyTone.label,
+        helper: "Percentual de frequência",
+        tone: frequencyTone,
+      },
     ];
 
     return (

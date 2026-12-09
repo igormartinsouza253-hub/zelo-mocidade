@@ -332,6 +332,9 @@ const DetalhesReuniao = () => {
           observacoes: formData.observacoes,
           numero_visitas: formData.numero_visitas,
           recitativos_individuais: formData.recitativos_individuais || 0,
+          // Etapa 2: reescreve o número congelado ao salvar a edição.
+          membros_presentes: selectedMembros.length,
+          membros_ativos_no_registro: membros.filter((m) => m.ativo !== false).length,
           quem_atendeu: formData.quem_atendeu || null,
           palavra_referencia: formData.palavra_referencia || null,
           // Não alteramos o campo antigo de orações aqui, para preservar dados anteriores.

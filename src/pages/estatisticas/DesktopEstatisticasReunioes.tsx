@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { endOfMonth, format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
+import { resumoFrequencia } from "@/lib/frequencia";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import {
@@ -250,7 +251,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
       // Get all meetings
       let query = supabase
         .from("reunioes")
-        .select("id, data, numero_visitas, recitativos_individuais")
+        .select("id, data, numero_visitas, recitativos_individuais, membros_presentes, membros_ativos_no_registro")
         .eq("group_id", activeGroupId)
         .order("data", { ascending: false });
 
@@ -321,9 +322,9 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
       });
 
       // Calculate overall average
-      const totalPresencas = todasPresencas?.length || 0;
-      const totalVisitas = reunioes.reduce((sum, r) => sum + (r.numero_visitas || 0), 0);
-      const mediaTotal = Math.round((totalPresencas + totalVisitas) / reunioes.length);
+      // Etapa 2: média pela fórmula única. O período já veio no filtro da consulta.
+      const resumo = resumoFrequencia(reunioes as any[], "1y");
+      const mediaTotal = resumo.mediaMembros ?? 0;
 
       // Calculate monthly averages
       const monthlyData: Record<string, { total: number; count: number }> = {};
@@ -541,7 +542,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
             <CardContent className="grid h-full grid-cols-4 p-0">
               {[
                 { label: "Reuniões no período", value: dashboardMeetingCount, helper: "encontros registrados", icon: CalendarDays, tone: "bg-secondary" },
-                { label: "Média por reunião", value: stats.mediaTotal, helper: "participantes em média", icon: Users, tone: "bg-primary/15" },
+                { label: "Média por reunião", value: stats.mediaTotal, helper: "membros em média", icon: Users, tone: "bg-primary/15" },
                 { label: "Presença média", value: `${dashboardRate}%`, helper: dashboardTopFaixa ? `${dashboardTopFaixa.faixa} lidera` : "sem dados por faixa", icon: Activity, tone: "bg-emerald-500/15" },
                 { label: "Orações registradas", value: prayerStats.totalOracoes, helper: `${prayerStats.mediaPorReuniao} por reunião`, icon: Heart, tone: "bg-rose-500/15" },
               ].map((metric, index) => {
@@ -561,6 +562,34 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
               })}
             </CardContent>
           </Card>
+
+          <Card className="rounded-[18px] border-border/60 bg-card/90 shadow-none">
+            <CardContent className="grid grid-cols-4 gap-3 p-3">
+              <div>
+                <p className="text-[10px] font-medium text-muted-foreground">Visitas no período</p>
+                <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">{dashboardVisits}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium text-muted-foreground">Visitas por reunião</p>
+                <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+                  {dashboardMeetingCount ? Math.round(dashboardVisits / dashboardMeetingCount) : 0}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium text-muted-foreground">Recitativos no período</p>
+                <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">{dashboardRecitativos}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium text-muted-foreground">Recitativos por reunião</p>
+                <p className="mt-0.5 text-xl font-semibold tabular-nums text-foreground">
+                  {dashboardMeetingCount ? Math.round(dashboardRecitativos / dashboardMeetingCount) : 0}
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+          <p className="text-[10px] text-muted-foreground">
+            Visitas e recitativos não entram na % nem na média de membros.
+          </p>
 
           <section className="grid min-h-0 grid-cols-[minmax(0,1.75fr)_minmax(21rem,0.85fr)] gap-3 max-[1180px]:grid-cols-[minmax(0,1.45fr)_minmax(20rem,0.95fr)]">
             <Card className="flex min-h-0 flex-col overflow-hidden rounded-[20px] border-border/60 bg-card/90 shadow-none">
@@ -978,7 +1007,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
               </CardHeader>
               <CardContent>
                 <div className="text-3xl md:text-4xl font-bold text-primary">{stats.mediaTotal}</div>
-                <p className="text-[11px] md:text-xs text-muted-foreground mt-1">participantes por reunião</p>
+                <p className="text-[11px] md:text-xs text-muted-foreground mt-1">membros por reunião</p>
               </CardContent>
             </Card>
 

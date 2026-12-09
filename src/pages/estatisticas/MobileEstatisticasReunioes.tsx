@@ -28,6 +28,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
+import {
+  filtrarPorPeriodo,
+  formatarPercentual,
+  PERIODO_LABEL,
+  PERIODO_PADRAO,
+  type PeriodoFrequencia,
+  resumoFrequencia,
+} from "@/lib/frequencia";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { cn } from "@/lib/utils";
 
@@ -36,7 +44,10 @@ type Stats = {
   mediaTotal: number;
   mediaPorMes: { mes: string; media: number }[];
   totalReunioes: number;
-  percentualGeral: number;
+  /** null quando não há membros ativos no denominador. */
+  percentualGeral: number | null;
+  visitas: number;
+  recitativos: number;
 };
 
 type MainChartData = {
@@ -121,8 +132,12 @@ export default function MobileEstatisticasReunioes() {
     mediaTotal: 0,
     mediaPorMes: [],
     totalReunioes: 0,
-    percentualGeral: 0,
+    percentualGeral: null,
+    visitas: 0,
+    recitativos: 0,
   });
+
+  const [periodoRapido, setPeriodoRapido] = useState<PeriodoFrequencia>(PERIODO_PADRAO);
   const [recentMeetings, setRecentMeetings] = useState<any[]>([]);
   const [mainChartData, setMainChartData] = useState<MainChartData[]>([]);
   const [allFaixas, setAllFaixas] = useState<string[]>([]);
@@ -389,9 +404,10 @@ export default function MobileEstatisticasReunioes() {
     if (!activeGroupId) return;
 
     try {
-      let query = supabase.from("reunioes").select("id, data, numero_visitas, recitativos_individuais").order("data", {
-        ascending: false,
-      });
+      let query = supabase
+        .from("reunioes")
+        .select("id, data, numero_visitas, recitativos_individuais, membros_presentes, membros_ativos_no_registro")
+        .order("data", { ascending: false });
       query = query.eq("group_id", activeGroupId);
 
       if (filterStart && filterEnd) {
@@ -401,7 +417,9 @@ export default function MobileEstatisticasReunioes() {
         query = query.gte("data", startDate).lte("data", endDate);
       }
 
-      const { data: reunioes } = await query;
+      const { data: reunioesRaw } = await query;
+      // Etapa 2: o período rápido estreita a lista antes das contas (mesmo critério do Dashboard).
+      const reunioes = filtrarPorPeriodo(reunioesRaw ?? [], periodoRapido);
 
       if (!reunioes || reunioes.length === 0) {
         setStats({
@@ -409,7 +427,9 @@ export default function MobileEstatisticasReunioes() {
           mediaTotal: 0,
           mediaPorMes: [],
           totalReunioes: 0,
-          percentualGeral: 0,
+          percentualGeral: null,
+          visitas: 0,
+          recitativos: 0,
         });
         return;
       }
@@ -451,9 +471,9 @@ export default function MobileEstatisticasReunioes() {
         };
       });
 
-      const totalPresencas = todasPresencas?.length || 0;
-      const totalVisitas = (reunioes as any[]).reduce((sum, r) => sum + (r.numero_visitas || 0), 0);
-      const mediaTotal = Math.round((totalPresencas + totalVisitas) / reunioes.length);
+      // Etapa 2: média pela fórmula única. O período já veio no filtro da consulta.
+      const resumo = resumoFrequencia(reunioes as any[], "1y");
+      const mediaTotal = resumo.mediaMembros ?? 0;
 
       const monthlyData: Record<string, { total: number; count: number }> = {};
       for (const reuniao of reunioes as any[]) {
@@ -470,18 +490,20 @@ export default function MobileEstatisticasReunioes() {
         .reverse()
         .slice(0, 12);
 
-      const totalMembros = membros?.length || 0;
-      const mediaMembros = totalPresencas / reunioes.length;
-      const percentualGeral = totalMembros ? Math.round((mediaMembros / totalMembros) * 100) : 0;
-      const percentualGeralClamped = Math.max(0, Math.min(100, percentualGeral));
+      // Etapa 2: % = presentes ÷ ativos congelados (nada de todos os membros do cadastro).
+      const percentualGeralClamped = resumo.percentual;
+      const visitas = resumo.visitas;
+      const recitativos = resumo.recitativos;
 
       setStats({
         mediaPorFaixa,
-        mediaTotal,
-        mediaPorMes,
-        totalReunioes: reunioes.length,
-        percentualGeral: percentualGeralClamped,
-      });
+                  mediaTotal,
+          mediaPorMes,
+          totalReunioes: reunioes.length,
+          percentualGeral: percentualGeralClamped,
+          visitas,
+          recitativos,
+        });
     } catch (error) {
       console.error("Erro ao carregar estatísticas:", error);
     }
@@ -672,9 +694,9 @@ export default function MobileEstatisticasReunioes() {
     } else {
       insights.push({
         label: "Leitura geral",
-        title: stats.percentualGeral >= 50 ? "Frequência saudável" : "Acompanhar frequência",
+        title: (stats.percentualGeral ?? 0) >= 50 ? "Frequência saudável" : "Acompanhar frequência",
         description: "Baseado na média geral de presença do grupo.",
-        value: `${stats.percentualGeral}%`,
+        value: formatarPercentual(stats.percentualGeral),
         tone: "neutral",
       });
     }
@@ -687,7 +709,19 @@ export default function MobileEstatisticasReunioes() {
     <div className="h-full w-full bg-background overflow-x-hidden">
       <div className="h-full w-full overflow-y-auto overflow-x-hidden px-3 pt-3 pb-24 space-y-3 scrollbar-none">
         <header className="px-0.5">
-          <p className="text-xs text-muted-foreground">Visão geral de participação, faixas e membros.</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">Visão geral de participação, faixas e membros.</p>
+            <Select value={periodoRapido} onValueChange={(v) => setPeriodoRapido(v as PeriodoFrequencia)}>
+              <SelectTrigger className="h-8 w-32 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="1m">{PERIODO_LABEL["1m"]}</SelectItem>
+                <SelectItem value="3m">{PERIODO_LABEL["3m"]}</SelectItem>
+                <SelectItem value="1y">{PERIODO_LABEL["1y"]}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </header>
 
         <section aria-label="Visão rápida">
@@ -696,7 +730,7 @@ export default function MobileEstatisticasReunioes() {
               <CardContent className="p-3">
                 <p className="text-[10px] font-medium text-muted-foreground">Média</p>
                 <p className="mt-1 text-2xl font-bold text-foreground tabular-nums">{stats.mediaTotal}</p>
-                <p className="mt-0.5 text-[10px] text-muted-foreground">por reunião</p>
+                <p className="mt-0.5 text-[10px] text-muted-foreground">membros por reunião</p>
               </CardContent>
             </Card>
 
@@ -711,13 +745,51 @@ export default function MobileEstatisticasReunioes() {
             <Card className="rounded-2xl border-border/50 bg-card shadow-[var(--shadow-card)]">
               <CardContent className="p-3">
                 <p className="text-[10px] font-medium text-muted-foreground">Frequência</p>
-                <p className="mt-1 text-xl font-bold text-foreground tabular-nums">{stats.percentualGeral}%</p>
+                <p className="mt-1 text-xl font-bold text-foreground tabular-nums">
+                  {formatarPercentual(stats.percentualGeral)}
+                </p>
                 <div className="mt-1">
-                  <Progress value={stats.percentualGeral} className="h-1.5 rounded-full bg-muted overflow-hidden" />
+                  <Progress
+                    value={stats.percentualGeral ?? 0}
+                    className="h-1.5 rounded-full bg-muted overflow-hidden"
+                  />
                 </div>
               </CardContent>
             </Card>
           </div>
+        </section>
+
+        <section aria-label="Visitas e recitativos">
+          <Card className="rounded-2xl border-border/50 bg-card shadow-[var(--shadow-card)]">
+            <CardContent className="p-3">
+              <p className="text-[10px] font-medium text-muted-foreground">Visitas e recitativos</p>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <div>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">{stats.visitas}</p>
+                  <p className="text-[10px] text-muted-foreground">visitas no período</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">
+                    {stats.totalReunioes ? Math.round(stats.visitas / stats.totalReunioes) : 0}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">visitas por reunião</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">{stats.recitativos}</p>
+                  <p className="text-[10px] text-muted-foreground">recitativos no período</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold text-foreground tabular-nums">
+                    {stats.totalReunioes ? Math.round(stats.recitativos / stats.totalReunioes) : 0}
+                  </p>
+                  <p className="text-[10px] text-muted-foreground">recitativos por reunião</p>
+                </div>
+              </div>
+              <p className="mt-2 text-[10px] text-muted-foreground">
+                Visitas e recitativos não entram na % nem na média de membros.
+              </p>
+            </CardContent>
+          </Card>
         </section>
 
         <section aria-label="Insights automáticos">

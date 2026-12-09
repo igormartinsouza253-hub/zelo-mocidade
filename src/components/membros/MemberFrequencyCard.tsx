@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { AlertTriangle, BarChart3, CheckCircle2, Percent } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Percent } from "lucide-react";
 
 interface MemberFrequencyCardProps {
   presencas: number;
@@ -43,11 +43,26 @@ export function MemberFrequencyCard({
           </div>
         )}
 
+        {/* Etapa 2: dois blocos com rótulo e período, sem misturar as contas. */}
         <div className="grid grid-cols-2 gap-2">
-          <FrequencyMetric icon={CheckCircle2} value={presencas} label="Presenças" />
-          <FrequencyMetric icon={BarChart3} value={totalReunioes} label="Reuniões" />
-          <FrequencyMetric icon={Percent} value={`${taxaGeralPorcentagem}%`} label="Geral" />
-          <FrequencyMetric icon={Percent} value={`${taxaMensalPorcentagem}%`} label="30 dias" />
+          <FrequencyMetric
+            icon={CheckCircle2}
+            value={`${presencas} de ${totalReunioes}`}
+            label="Presenças em reuniões"
+          />
+          <FrequencyMetric
+            icon={Percent}
+            value={`${taxaMensalPorcentagem}%`}
+            label="Taxa — últimos 30 dias"
+          />
+        </div>
+
+        <div className="rounded-2xl border border-border/55 bg-background/55 p-3">
+          <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+            Taxa geral
+          </p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-foreground">{taxaGeralPorcentagem}%</p>
+          <p className="text-xs text-muted-foreground">Em todas as reuniões registradas</p>
         </div>
 
         <div className="member-frequency-latest rounded-2xl border border-border/55 bg-background/55 p-3">

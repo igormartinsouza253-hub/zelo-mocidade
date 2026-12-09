@@ -403,6 +403,9 @@ const NovaReuniao = () => {
             data: formData.data,
             tema: formData.tema,
             observacoes: formData.observacoes,
+            // Etapa 2: número congelado da frequência (visitas e recitativos ficam fora).
+            membros_presentes: selectedMembros.length,
+            membros_ativos_no_registro: membros.filter((m) => m.ativo !== false).length,
             numero_visitas: formData.numero_visitas,
             recitativos_individuais: formData.recitativos_individuais || 0,
             quem_atendeu: formData.quem_atendeu || null,

@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatDateShort } from "@/lib/date-utils";
 import { toast } from "sonner";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { filtrarPorPeriodo, PERIODO_PADRAO, resumoFrequencia } from "@/lib/frequencia";
 
 export type DashboardStats = {
   totalMembros: number;
@@ -15,7 +16,10 @@ export type DashboardFrequenciaData = {
   reunioesRecentes: any[];
   porFaixaEtaria: { faixa: string; total: number }[];
   top5Membros: { id: string; nome: string; presencas: number; foto_url?: string | null }[];
-  percentualGeral: number;
+  /** null quando não há membros ativos no denominador. */
+  percentualGeral: number | null;
+  visitas: number;
+  recitativos: number;
 };
 
 export type DashboardNota = {
@@ -36,7 +40,7 @@ export type AniversarianteItem = {
 export function useDashboardData() {
   const { activeGroupId } = useActiveGroup();
   const [showLeastFrequent, setShowLeastFrequent] = useState(false);
-  const [topPeriod, setTopPeriod] = useState<"1m" | "3m" | "1y">("1y");
+  const [topPeriod, setTopPeriod] = useState<"1m" | "3m" | "1y">(PERIODO_PADRAO);
 
   const [stats, setStats] = useState<DashboardStats>({
     totalMembros: 0,
@@ -49,7 +53,9 @@ export function useDashboardData() {
     reunioesRecentes: [],
     porFaixaEtaria: [],
     top5Membros: [],
-    percentualGeral: 0,
+    percentualGeral: null,
+    visitas: 0,
+    recitativos: 0,
   });
 
   const [notas, setNotas] = useState<DashboardNota[]>([]);
@@ -67,7 +73,9 @@ export function useDashboardData() {
         reunioesRecentes: [],
         porFaixaEtaria: [],
         top5Membros: [],
-        percentualGeral: 0,
+        percentualGeral: null,
+        visitas: 0,
+        recitativos: 0,
       });
       setNotas([]);
       setAniversariantes([]);
@@ -92,21 +100,16 @@ export function useDashboardData() {
         .eq("ativo", true);
       const { data: reunioes } = await supabase
         .from("reunioes")
-        .select("id, data, numero_visitas")
+        .select("id, data, numero_visitas, recitativos_individuais, membros_presentes, membros_ativos_no_registro")
         .eq("group_id", activeGroupId)
         .order("data", { ascending: false });
-      const { data: presencas } = await supabase
-        .from("presencas")
-        .select("id")
-        .eq("group_id", activeGroupId);
+
+      // Etapa 2: média de membros por reunião, na fórmula única e no período da tela.
+      const resumo = resumoFrequencia(reunioes ?? [], topPeriod);
 
       const totalMembros = membros?.length || 0;
       const totalReunioes = reunioes?.length || 0;
-      const totalPresencas = presencas?.length || 0;
-      const totalVisitas =
-        reunioes?.reduce((sum, r) => sum + (r.numero_visitas || 0), 0) || 0;
-      const mediaPresenca =
-        totalReunioes > 0 ? Math.round((totalPresencas + totalVisitas) / totalReunioes) : 0;
+      const mediaPresenca = resumo.mediaMembros ?? 0;
       const ultimaReuniao = reunioes?.[0]?.data || "-";
 
       setStats({ totalMembros, totalReunioes, mediaPresenca, ultimaReuniao });
@@ -279,13 +282,15 @@ export function useDashboardData() {
 
       const { data: reunioes } = await supabase
         .from("reunioes")
-        .select("id, data, numero_visitas, recitativos_individuais")
+        .select("id, data, numero_visitas, recitativos_individuais, membros_presentes, membros_ativos_no_registro")
         .eq("group_id", activeGroupId)
-        .order("data", { ascending: false })
-        .limit(7);
+        .order("data", { ascending: false });
+
+      // Etapa 2: o gráfico segue o mesmo período da % e da média.
+      const reunioesDoPeriodo = filtrarPorPeriodo(reunioes ?? [], topPeriod);
 
       const reunioesComPresencas = await Promise.all(
-        (reunioes || []).map(async (reuniao) => {
+        reunioesDoPeriodo.map(async (reuniao) => {
           const { data: presencas } = await supabase
             .from("presencas")
             .select("membro_id, membro_faixa_etaria")
@@ -362,19 +367,16 @@ export function useDashboardData() {
 
       const top5Membros = showLeastFrequent ? sortedMembros.filter((m) => m.presencas >= 0) : sortedMembros.filter((m) => m.presencas > 0);
 
-      const totalMembros = membros?.length || 0;
-      const totalReunioes = reunioes?.length || 0;
-      const totalParticipantesNasReunioes = reunioesComPresencas.reduce((sum, r) => sum + r.total, 0);
-      const percentualGeral =
-        totalMembros > 0 && totalReunioes > 0
-          ? Math.max(0, Math.min(100, Math.round((totalParticipantesNasReunioes / (totalMembros * totalReunioes)) * 100)))
-          : 0;
+      // Etapa 2: % = soma dos presentes congelados ÷ soma dos ativos congelados do período.
+      const resumo = resumoFrequencia(reunioes ?? [], topPeriod);
 
       setFrequenciaData({
         reunioesRecentes: reunioesComPresencas.reverse(),
         porFaixaEtaria,
         top5Membros,
-        percentualGeral,
+        percentualGeral: resumo.percentual,
+        visitas: resumo.visitas,
+        recitativos: resumo.recitativos,
       });
     } catch (error) {
       console.error("Erro ao carregar dados de frequência:", error);

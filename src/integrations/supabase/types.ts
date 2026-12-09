@@ -1076,6 +1076,8 @@ export type Database = {
           data: string
           group_id: string | null
           id: string
+          membros_ativos_no_registro: number | null
+          membros_presentes: number | null
           numero_visitas: number | null
           observacoes: string | null
           oracoes: Json | null
@@ -1090,6 +1092,8 @@ export type Database = {
           data: string
           group_id?: string | null
           id?: string
+          membros_ativos_no_registro?: number | null
+          membros_presentes?: number | null
           numero_visitas?: number | null
           observacoes?: string | null
           oracoes?: Json | null
@@ -1104,6 +1108,8 @@ export type Database = {
           data?: string
           group_id?: string | null
           id?: string
+          membros_ativos_no_registro?: number | null
+          membros_presentes?: number | null
           numero_visitas?: number | null
           observacoes?: string | null
           oracoes?: Json | null

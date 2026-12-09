@@ -51,6 +51,7 @@ import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { deleteReuniaoById, useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import { formatarPercentual, percentualFrequencia } from "@/lib/frequencia";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -71,6 +72,8 @@ interface Reuniao {
   totalRecitativos?: number;
   recitativos_individuais?: number;
   numero_visitas?: number;
+  membros_presentes?: number | null;
+  membros_ativos_no_registro?: number | null;
   quem_atendeu?: string | null;
   palavra_referencia?: string | null;
   oracoes?: Array<{ nome?: string; tipo?: string; membro_id?: string }> | null;
@@ -166,6 +169,15 @@ function MobileMeetingCard({
             {!isExpanded ? (
               <>
                 <p className="mt-0.5 text-xs font-medium text-muted-foreground">{totalParticipantes} participantes</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
+                  Presença: {reuniao.membros_presentes ?? 0} de {reuniao.membros_ativos_no_registro ?? 0} (
+                  {formatarPercentual(
+                    percentualFrequencia(
+                      reuniao.membros_presentes ?? 0,
+                      reuniao.membros_ativos_no_registro ?? 0,
+                    ),
+                  )})
+                </p>
                 <div className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
                   <span>Rec:</span>
                   <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-primary">
@@ -890,6 +902,12 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
 
   const getMeetingTitle = (reuniao: Reuniao) => formatDateLocal(reuniao.data);
 
+  // Etapa 2: número congelado da reunião, no formato "6 de 9 (67%)".
+  const getFrequenciaLabel = (reuniao: Reuniao) =>
+    `${reuniao.membros_presentes ?? 0} de ${reuniao.membros_ativos_no_registro ?? 0} (${formatarPercentual(
+      percentualFrequencia(reuniao.membros_presentes ?? 0, reuniao.membros_ativos_no_registro ?? 0),
+    )})`;
+
   const getPrayerNames = (reuniao: Reuniao) => {
     const names = [
       ...(reuniao.prayingNames || []),
@@ -1049,6 +1067,9 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                           <span className="mt-1 block truncate text-sm font-medium text-muted-foreground">
                             {reuniao.totalParticipantes || 0} participantes | Total de recitativos: {reuniao.totalRecitativos || 0}
                           </span>
+                          <span className="mt-0.5 block truncate text-xs font-semibold text-muted-foreground">
+                            Presença: {getFrequenciaLabel(reuniao)}
+                          </span>
                         </span>
                         <MoreVertical className="h-4 w-4 shrink-0 text-muted-foreground opacity-70 transition-opacity group-hover:opacity-100" />
                       </button>
@@ -1070,7 +1091,10 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
               <CardHeader className="px-4 pb-3 pt-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-semibold text-muted-foreground">Detalhes da Reunião de</p>
+                    <p className="text-sm font-semibold text-muted-foreground">
+                      Presença: {getFrequenciaLabel(selectedReuniao)}
+                    </p>
+                    <p className="text-sm font-semibold text-muted-foreground">Reunião de</p>
                     <CardTitle className="text-2xl leading-tight">{getMeetingTitle(selectedReuniao)}</CardTitle>
                   </div>
                   <div className="flex items-center gap-2">
