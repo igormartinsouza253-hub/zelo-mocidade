@@ -60,6 +60,7 @@ export function useDashboardData() {
 
   const [notas, setNotas] = useState<DashboardNota[]>([]);
   const [aniversariantes, setAniversariantes] = useState<AniversarianteItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!activeGroupId) {
@@ -79,13 +80,17 @@ export function useDashboardData() {
       });
       setNotas([]);
       setAniversariantes([]);
+      setIsLoading(false);
       return;
     }
 
-    void loadStats();
-    void loadFrequenciaData();
-    void loadNotas();
-    void loadAniversariantes();
+    setIsLoading(true);
+    void Promise.all([
+      loadStats(),
+      loadFrequenciaData(),
+      loadNotas(),
+      loadAniversariantes(),
+    ]).finally(() => setIsLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGroupId, showLeastFrequent, topPeriod]);
 
@@ -393,5 +398,6 @@ export function useDashboardData() {
     topPeriod,
     setTopPeriod,
     deletarNota,
+    isLoading,
   };
 }

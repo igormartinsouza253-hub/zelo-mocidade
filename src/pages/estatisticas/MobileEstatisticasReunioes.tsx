@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useNavigate } from "react-router-dom";
 import { endOfMonth, format } from "date-fns";
 import { Maximize2, Sparkles, SlidersHorizontal } from "lucide-react";
@@ -139,6 +140,7 @@ export default function MobileEstatisticasReunioes() {
 
   const [periodoRapido, setPeriodoRapido] = useState<PeriodoFrequencia>(PERIODO_PADRAO);
   const [recentMeetings, setRecentMeetings] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [mainChartData, setMainChartData] = useState<MainChartData[]>([]);
   const [allFaixas, setAllFaixas] = useState<string[]>([]);
   const [availableDates, setAvailableDates] = useState<{ year: string; month: string }[]>([]);
@@ -174,15 +176,19 @@ export default function MobileEstatisticasReunioes() {
       backTo: "/",
     });
 
-    if (!activeGroupId) return;
+    if (!activeGroupId) {
+      setIsLoading(false);
+      return;
+    }
 
+    setIsLoading(true);
     void Promise.all([
       loadStats(),
       loadRecentMeetings(),
       loadMainChartData(),
       loadTopPrayerMembers(),
       loadTopFrequentMembers(),
-    ]);
+    ]).finally(() => setIsLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeGroupId]);
 
@@ -704,6 +710,18 @@ export default function MobileEstatisticasReunioes() {
     return insights.slice(0, 3);
   }, [allFaixas, mainChartData, stats.percentualGeral]);
   const slideHeightClass = "min-h-[450px]";
+
+  if (isLoading) {
+    return (
+      <div className="h-full w-full bg-background overflow-x-hidden p-3">
+        <div className="grid gap-3">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-3xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full w-full bg-background overflow-x-hidden">

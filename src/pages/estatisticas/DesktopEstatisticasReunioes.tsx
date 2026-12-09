@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -67,6 +68,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     mediaTotal: 0,
     mediaPorMes: [],
   });
+  const [isLoading, setIsLoading] = useState(true);
   const [recentMeetings, setRecentMeetings] = useState<any[]>([]);
   const [mainChartData, setMainChartData] = useState<MainChartData[]>([]);
   const [allFaixas, setAllFaixas] = useState<string[]>([]);
@@ -106,10 +108,13 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
       backTo: "/",
     });
 
-    loadStats();
-    loadRecentMeetings();
-    loadMainChartData();
-    loadPrayerAndWordStats();
+    setIsLoading(true);
+    void Promise.all([
+      loadStats(),
+      loadRecentMeetings(),
+      loadMainChartData(),
+      loadPrayerAndWordStats(),
+    ]).finally(() => setIsLoading(false));
   }, [activeGroupId]);
 
   useEffect(() => {
@@ -812,6 +817,18 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
               </span>
             </Carousel>
           </section>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <div className="h-full w-full bg-background overflow-hidden p-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-3xl" />
+          ))}
         </div>
       </div>
     );

@@ -24,12 +24,14 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
 import { PrayerMemberPicker } from "@/components/reunioes/PrayerMemberPicker";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import { reuniaoSchema } from "@/lib/reuniaoSchema";
 
 // Lista de livros da Bíblia com seus capítulos
 const bibliaLivros: Record<string, number> = {
@@ -75,6 +77,7 @@ const DetalhesReuniao = () => {
   const { deleting, deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const formRef = useRef<HTMLFormElement | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [membros, setMembros] = useState<Membro[]>([]);
   const [selectedMembros, setSelectedMembros] = useState<string[]>([]);
@@ -195,6 +198,7 @@ const DetalhesReuniao = () => {
 
   const loadReuniao = useCallback(async () => {
     if (!activeGroupId || !id) return;
+    setLoadingData(true);
 
     try {
       const { data: reuniao, error: reuniaoError } = await supabase
@@ -240,6 +244,8 @@ const DetalhesReuniao = () => {
       console.error("Erro ao carregar reunião:", error);
       toast.error("Erro ao carregar dados da reunião");
       navigate("/reunioes");
+    } finally {
+      setLoadingData(false);
     }
   }, [activeGroupId, id, loadCargos, loadMembros, navigate]);
 
@@ -324,6 +330,35 @@ const DetalhesReuniao = () => {
         throw new Error("missing_group_id");
       }
 
+      // Etapa 4.3: mesma validação da criação.
+      const validation = reuniaoSchema.safeParse({
+        data: formData.data,
+        tema: formData.tema,
+        observacoes: formData.observacoes,
+        quem_atendeu: formData.quem_atendeu,
+        palavra_referencia: formData.palavra_referencia,
+      });
+      if (!validation.success) {
+        toast.error(validation.error.issues[0]?.message || "Dados inválidos");
+        setLoading(false);
+        return;
+      }
+
+      // Aviso (não bloqueio) se já existir reunião na mesma data.
+      try {
+        const { data: duplicadas } = await supabase
+          .from("reunioes")
+          .select("id")
+          .eq("group_id", reuniaoGroupId)
+          .eq("data", formData.data)
+          .neq("id", id);
+        if (duplicadas && duplicadas.length > 0) {
+          toast.warning("Já existe uma reunião nesta data.");
+        }
+      } catch {
+        // ignora falha na checagem de duplicidade
+      }
+
       const { error: reuniaoError } = await supabase
         .from("reunioes")
         .update({
@@ -383,6 +418,18 @@ const DetalhesReuniao = () => {
       setLoading(false);
     }
   };
+
+  if (loadingData) {
+    return (
+      <div className="w-full h-full flex justify-start p-4">
+        <div className="w-full space-y-3">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-3xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full flex justify-start">
