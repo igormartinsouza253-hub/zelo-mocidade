@@ -55,6 +55,9 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 
 interface Membro {
   id: string;
@@ -130,6 +133,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   const faixasEtarias = useMemo(() => ["Crianças", "Meninos", "Meninas", "Moços", "Moças"], []);
   const { setConfig } = usePageHeader();
   const { activeGroupId, isAdmin } = useActiveGroup();
+  const membrosQuery = useMembrosQuery(activeGroupId);
   const filteredMemberCount = useMemo(() => membros.filter((membro) => {
     if (!showInactive && membro.ativo === false) return false;
     const term = search.toLowerCase().trim();
@@ -525,148 +529,178 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
     }
   }, [activeGroupId]);
 
-  const loadMembros = useCallback(async () => {
+  const queryClient = useQueryClient();
+
+  // Etapa 6.1: sincroniza o estado local com o cache compartilhado (React Query).
+  useEffect(() => {
     if (!activeGroupId) {
       setMembros([]);
       setLoadingMembros(false);
       return;
     }
 
-    try {
+    if (membrosQuery.isLoading) {
       setLoadingMembros(true);
-      const { data: membrosData, error: membrosError } = await supabase
-        .from("membros")
-        .select("*")
-        .eq("group_id", activeGroupId);
-      if (membrosError) throw membrosError;
+      return;
+    }
 
-      const umMesAtras = new Date();
-      umMesAtras.setDate(umMesAtras.getDate() - 30);
-      const desde = umMesAtras.toISOString().split("T")[0];
-      const tresMesesAtras = new Date();
-      tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3);
-      const desdeTrimestre = tresMesesAtras.toISOString().split("T")[0];
+    if (membrosQuery.error) {
+      console.error("Erro ao carregar membros:", membrosQuery.error);
+      toast.error("Erro ao carregar membros");
+      setLoadingMembros(false);
+      return;
+    }
 
-      const [{ count: reunioesMes }, { data: ultimasReunioes }] = await Promise.all([
-        supabase
-          .from("reunioes")
-          .select("*", { count: "exact", head: true })
-          .eq("group_id", activeGroupId)
-          .gte("data", desde),
-        supabase
-          .from("reunioes")
-          .select("id, data")
-          .eq("group_id", activeGroupId)
-          .order("data", { ascending: false })
-          .limit(4),
-      ]);
+    const membrosData = membrosQuery.data ?? [];
+    let cancelled = false;
 
-      // Caminho rápido: uma única chamada agrega tudo no banco.
-      const { data: resumoData, error: resumoError } = await supabase.rpc(
-        "membros_frequencia_resumo" as any,
-        { p_group_id: activeGroupId } as any,
-      );
+    const enrich = async () => {
+      try {
+        setLoadingMembros(true);
 
-      if (!resumoError && resumoData) {
-        const resumoPorMembro = new Map<string, ResumoFrequencia>();
-        for (const linha of resumoData as ResumoFrequencia[]) {
-          resumoPorMembro.set(linha.membro_id, linha);
+        const umMesAtras = new Date();
+        umMesAtras.setDate(umMesAtras.getDate() - 30);
+        const desde = umMesAtras.toISOString().split("T")[0];
+        const tresMesesAtras = new Date();
+        tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3);
+        const desdeTrimestre = tresMesesAtras.toISOString().split("T")[0];
+
+        const [{ count: reunioesMes }, { data: ultimasReunioes }] = await Promise.all([
+          supabase
+            .from("reunioes")
+            .select("*", { count: "exact", head: true })
+            .eq("group_id", activeGroupId)
+            .gte("data", desde),
+          supabase
+            .from("reunioes")
+            .select("id, data")
+            .eq("group_id", activeGroupId)
+            .order("data", { ascending: false })
+            .limit(4),
+        ]);
+
+        const { data: resumoData, error: resumoError } = await supabase.rpc(
+          "membros_frequencia_resumo" as any,
+          { p_group_id: activeGroupId } as any,
+        );
+
+        if (cancelled) return;
+
+        if (!resumoError && resumoData) {
+          const resumoPorMembro = new Map<string, ResumoFrequencia>();
+          for (const linha of resumoData as ResumoFrequencia[]) {
+            resumoPorMembro.set(linha.membro_id, linha);
+          }
+
+          setMembros(
+            (membrosData || []).map((membro: any) => {
+              const resumo = resumoPorMembro.get(membro.id);
+              const presencasMes = Number(resumo?.presencas_mes ?? 0);
+
+              return {
+                ...membro,
+                presencas: Number(resumo?.presencas ?? 0),
+                taxaMensalPorcentagem: reunioesMes ? Math.round((presencasMes / reunioesMes) * 100) : 0,
+                presencasTrimestre: Number(resumo?.presencas_trimestre ?? 0),
+                alertaAusencias: Number(resumo?.ausencias_consecutivas ?? 0) > 3,
+              };
+            }),
+          );
+          return;
         }
 
-        setMembros(
-          (membrosData || []).map((membro) => {
-            const resumo = resumoPorMembro.get(membro.id);
-            const presencasMes = Number(resumo?.presencas_mes ?? 0);
+        if (resumoError) {
+          console.warn("Resumo de frequência indisponível, usando consultas individuais:", resumoError.message);
+        }
 
-            return {
-              ...membro,
-              presencas: Number(resumo?.presencas ?? 0),
-              taxaMensalPorcentagem: reunioesMes ? Math.round((presencasMes / reunioesMes) * 100) : 0,
-              presencasTrimestre: Number(resumo?.presencas_trimestre ?? 0),
-              alertaAusencias: Number(resumo?.ausencias_consecutivas ?? 0) > 3,
-            };
-          }),
-        );
-        return;
-      }
-
-      if (resumoError) {
-        console.warn("Resumo de frequência indisponível, usando consultas individuais:", resumoError.message);
-      }
-
-      const membrosComPresencas = await Promise.all(
-        (membrosData || []).map(async (membro) => {
-          const [{ count }, { count: presencasMes }, { count: presencasTrimestre }] = await Promise.all([
-            supabase
-              .from("presencas")
-              .select("*", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id),
-            supabase
-              .from("presencas")
-              .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id)
-              .gte("reunioes.data", desde),
-            supabase
-              .from("presencas")
-              .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id)
-              .gte("reunioes.data", desdeTrimestre),
-          ]);
-
-          let ausenciasConsecutivas = 0;
-          if (ultimasReunioes) {
-            for (const reuniao of ultimasReunioes) {
-              const { count: presencaNaReuniao } = await supabase
+        const membrosComPresencas = await Promise.all(
+          (membrosData || []).map(async (membro: any) => {
+            const [{ count }, { count: presencasMes }, { count: presencasTrimestre }] = await Promise.all([
+              supabase
                 .from("presencas")
                 .select("*", { count: "exact", head: true })
                 .eq("group_id", activeGroupId)
+                .eq("membro_id", membro.id),
+              supabase
+                .from("presencas")
+                .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
+                .eq("group_id", activeGroupId)
                 .eq("membro_id", membro.id)
-                .eq("reuniao_id", reuniao.id);
+                .gte("reunioes.data", desde),
+              supabase
+                .from("presencas")
+                .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
+                .eq("group_id", activeGroupId)
+                .eq("membro_id", membro.id)
+                .gte("reunioes.data", desdeTrimestre),
+            ]);
 
-              if ((presencaNaReuniao || 0) === 0) {
-                ausenciasConsecutivas++;
-              } else {
-                break;
+            let ausenciasConsecutivas = 0;
+            if (ultimasReunioes) {
+              for (const reuniao of ultimasReunioes) {
+                const { count: presencaNaReuniao } = await supabase
+                  .from("presencas")
+                  .select("*", { count: "exact", head: true })
+                  .eq("group_id", activeGroupId)
+                  .eq("membro_id", membro.id)
+                  .eq("reuniao_id", reuniao.id);
+
+                if ((presencaNaReuniao || 0) === 0) {
+                  ausenciasConsecutivas++;
+                } else {
+                  break;
+                }
               }
             }
-          }
 
-          return {
-            ...membro,
-            presencas: count || 0,
-            taxaMensalPorcentagem: reunioesMes ? Math.round(((presencasMes || 0) / reunioesMes) * 100) : 0,
-            presencasTrimestre: presencasTrimestre || 0,
-            alertaAusencias: ausenciasConsecutivas > 3,
-          };
-        }),
-      );
+            return {
+              ...membro,
+              presencas: count || 0,
+              taxaMensalPorcentagem: reunioesMes ? Math.round(((presencasMes || 0) / reunioesMes) * 100) : 0,
+              presencasTrimestre: presencasTrimestre || 0,
+              alertaAusencias: ausenciasConsecutivas > 3,
+            };
+          }),
+        );
 
-      setMembros(membrosComPresencas);
-    } catch (error) {
-      console.error("Erro ao carregar membros:", error);
-    } finally {
-      setLoadingMembros(false);
-    }
-  }, [activeGroupId]);
+        if (cancelled) return;
+        setMembros(membrosComPresencas);
+      } catch (error) {
+        console.error("Erro ao carregar membros:", error);
+        if (!cancelled) toast.error("Erro ao carregar membros");
+      } finally {
+        if (!cancelled) setLoadingMembros(false);
+      }
+    };
+
+    void enrich();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeGroupId, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error]);
+
+  // Mantém loadMembros como gatilho de invalidação do cache.
+  const loadMembros = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }, [activeGroupId, queryClient]);
 
   useEffect(() => {
-    void loadMembros();
     void loadCargos();
-  }, [loadCargos, loadMembros]);
+  }, [loadCargos]);
+
 
   const calcularIdade = (dataNascimento: string | null) => {
     if (!dataNascimento) return null;
+    const normalized = dataNascimento.includes("T") ? dataNascimento.split("T")[0] : dataNascimento;
+    const [year, month, day] = normalized.split("-").map(Number);
+    if (!year || !month || !day) return null;
     const hoje = new Date();
-    const nascimento = new Date(dataNascimento);
-    let idade = hoje.getFullYear() - nascimento.getFullYear();
-    const mes = hoje.getMonth() - nascimento.getMonth();
-    if (mes < 0 || (mes === 0 && hoje.getDate() < nascimento.getDate())) {
+    let idade = hoje.getFullYear() - year;
+    const mes = hoje.getMonth() + 1 - month;
+    if (mes < 0 || (mes === 0 && hoje.getDate() < day)) {
       idade--;
     }
-    return idade;
+    return idade >= 0 && idade <= 120 ? idade : null;
   };
 
   const formatPhoneBR = (telefone?: string | null) => {

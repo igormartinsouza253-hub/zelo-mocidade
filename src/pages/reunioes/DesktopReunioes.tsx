@@ -50,6 +50,9 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery, useReunioesQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 import { deleteReuniaoById, useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { formatarPercentual, percentualFrequencia } from "@/lib/frequencia";
 import {
@@ -319,6 +322,9 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
   const navigate = useNavigate();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const reunioesQuery = useReunioesQuery(activeGroupId);
+  const membrosQuery = useMembrosQuery(activeGroupId);
+  const queryClient = useQueryClient();
   const [quickFilter, setQuickFilter] = useState<"all" | "this-month" | "last-3-months">(
     "all",
   );
@@ -637,7 +643,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
     availableYears,
   ]);
 
-  const loadReunioes = useCallback(async () => {
+  // Etapa 6.1: sincroniza com cache compartilhado (React Query).
+  useEffect(() => {
     if (!activeGroupId) {
       setReunioes([]);
       setFilteredReunioes([]);
@@ -646,89 +653,105 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
       return;
     }
 
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("reunioes")
-        .select("*")
-        .eq("group_id", activeGroupId)
-        .order("data", { ascending: false });
+    if (reunioesQuery.isLoading || membrosQuery.isLoading) {
+      setLoading(true);
+      return;
+    }
 
-      if (error) throw error;
+    if (reunioesQuery.error || membrosQuery.error) {
+      console.error("Erro ao carregar reuniões:", reunioesQuery.error || membrosQuery.error);
+      toast.error("Erro ao carregar reuniões");
+      setLoading(false);
+      return;
+    }
 
-      const { data: membrosCadastrados, error: membrosError } = await supabase
-        .from("membros")
-        .select("faixa_etaria, ativo")
-        .eq("group_id", activeGroupId);
+    const data = reunioesQuery.data ?? [];
+    const membrosCadastrados = membrosQuery.data ?? [];
+    let cancelled = false;
 
-      if (membrosError) throw membrosError;
+    const enrich = async () => {
+      setLoading(true);
+      try {
+        const ageGroupTotals: Record<string, number> = {
+          Crianças: 0,
+          Meninos: 0,
+          Meninas: 0,
+          Moços: 0,
+          Moças: 0,
+        };
 
-      const ageGroupTotals: Record<string, number> = {
-        Crianças: 0,
-        Meninos: 0,
-        Meninas: 0,
-        Moços: 0,
-        Moças: 0,
-      };
-
-      (membrosCadastrados || [])
-        .filter((membro) => membro.ativo !== false)
-        .forEach((membro) => {
-          const faixa = membro.faixa_etaria;
-          if (faixa && ageGroupTotals[faixa] !== undefined) {
-            ageGroupTotals[faixa] += 1;
-          }
-        });
-
-      const reunioesWithCount = await Promise.all(
-        (data || []).map(async (reuniao) => {
-          const { data: presencas } = await supabase
-            .from("presencas")
-            .select("id, membro_faixa_etaria, membro_nome, orou")
-            .eq("group_id", activeGroupId)
-            .eq("reuniao_id", reuniao.id);
-
-          const totalMembros = presencas?.length || 0;
-          const totalVisitas = reuniao.numero_visitas || 0;
-          const totalRecitativos = reuniao.recitativos_individuais || 0;
-          const counts: Record<string, number> = {
-            Crianças: 0,
-            Meninos: 0,
-            Meninas: 0,
-            Moços: 0,
-            Moças: 0,
-          };
-
-          (presencas || []).forEach((presenca) => {
-            const faixa = presenca.membro_faixa_etaria;
-            if (faixa && counts[faixa] !== undefined) {
-              counts[faixa] += 1;
+        (membrosCadastrados || [])
+          .filter((membro: any) => membro.ativo !== false)
+          .forEach((membro: any) => {
+            const faixa = membro.faixa_etaria;
+            if (faixa && ageGroupTotals[faixa] !== undefined) {
+              ageGroupTotals[faixa] += 1;
             }
           });
 
-          const prayingNames = (presencas || [])
-            .filter((presenca) => Boolean(presenca.orou))
-            .map((presenca) => presenca.membro_nome)
-            .filter(Boolean);
+        const reunioesWithCount = await Promise.all(
+          (data || []).map(async (reuniao: any) => {
+            const { data: presencas } = await supabase
+              .from("presencas")
+              .select("id, membro_faixa_etaria, membro_nome, orou")
+              .eq("group_id", activeGroupId)
+              .eq("reuniao_id", reuniao.id);
 
-          return {
-            ...reuniao,
-            totalParticipantes: totalMembros + totalVisitas,
-            totalRecitativos: totalMembros + totalVisitas + totalRecitativos,
-            ageGroupCounts: counts,
-            ageGroupTotals,
-            prayingNames,
-          } as Reuniao & { totalParticipantes: number; totalRecitativos: number };
-        }),
-      );
+            const totalMembros = presencas?.length || 0;
+            const totalVisitas = reuniao.numero_visitas || 0;
+            const totalRecitativos = reuniao.recitativos_individuais || 0;
+            const counts: Record<string, number> = {
+              Crianças: 0,
+              Meninos: 0,
+              Meninas: 0,
+              Moços: 0,
+              Moças: 0,
+            };
 
-      setReunioes(reunioesWithCount);
-    } catch (error) {
-      console.error("Erro ao carregar reuniões:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [activeGroupId]);
+            (presencas || []).forEach((presenca: any) => {
+              const faixa = presenca.membro_faixa_etaria;
+              if (faixa && counts[faixa] !== undefined) {
+                counts[faixa] += 1;
+              }
+            });
+
+            const prayingNames = (presencas || [])
+              .filter((presenca: any) => Boolean(presenca.orou))
+              .map((presenca: any) => presenca.membro_nome)
+              .filter(Boolean);
+
+            return {
+              ...reuniao,
+              totalParticipantes: totalMembros + totalVisitas,
+              totalRecitativos: totalMembros + totalVisitas + totalRecitativos,
+              ageGroupCounts: counts,
+              ageGroupTotals,
+              prayingNames,
+            } as Reuniao & { totalParticipantes: number; totalRecitativos: number };
+          }),
+        );
+
+        if (cancelled) return;
+        setReunioes(reunioesWithCount);
+      } catch (error) {
+        console.error("Erro ao carregar reuniões:", error);
+        if (!cancelled) toast.error("Erro ao carregar reuniões");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void enrich();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeGroupId, reunioesQuery.data, reunioesQuery.isLoading, reunioesQuery.error, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error]);
+
+  // Mantém loadReunioes como gatilho de invalidação do cache.
+  const loadReunioes = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(activeGroupId) });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }, [activeGroupId, queryClient]);
 
   const applyFiltersAndSort = useCallback(() => {
     let filtered = [...reunioes];
@@ -795,10 +818,6 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
   }, [isMobile, reunioes, searchTerm, selectedMonth, selectedYear, sortOrder]);
 
   useEffect(() => {
-    void loadReunioes();
-  }, [loadReunioes]);
-
-  useEffect(() => {
     applyFiltersAndSort();
   }, [applyFiltersAndSort]);
 
@@ -860,6 +879,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
       setPendingBulkIds([]);
       setSelectionMode(false);
       setSelectedIds([]);
+      void loadReunioes();
     } catch (error) {
       console.error("Erro ao excluir reuniões:", error);
       toast.error("Erro ao excluir reuniões. Tente novamente.");
