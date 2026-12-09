@@ -61,7 +61,7 @@ export function MobileEventDetailsDialog({ open, onOpenChange, event, canEdit, c
     if (!event) return "";
     return event.allDay
       ? "Dia inteiro"
-      : `${format(event.start, "HH:mm", { locale: ptBR })} — ${format(event.end, "HH:mm", { locale: ptBR })}`;
+      : `${event.start.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} — ${event.end.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`;
   }, [event]);
 
   const handleDelete = async () => {
@@ -91,7 +91,7 @@ export function MobileEventDetailsDialog({ open, onOpenChange, event, canEdit, c
           <DialogHeader className="space-y-1">
             <DialogTitle className="text-base">Detalhes do evento</DialogTitle>
             <DialogDescription className="text-xs">
-              {event ? format(event.start, "EEEE, dd 'de' MMMM", { locale: ptBR }) : ""}
+              {event ? event.start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", weekday: "long", day: "2-digit", month: "long" }) : ""}
             </DialogDescription>
           </DialogHeader>
 

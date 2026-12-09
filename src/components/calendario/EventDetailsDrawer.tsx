@@ -30,8 +30,8 @@ export function EventDetailsDrawer({ open, onOpenChange, data, onEditar }: Props
   if (!data) return null;
 
   const whenText = data.quando.allDay
-    ? format(data.quando.start, "dd/MM/yyyy", { locale: ptBR })
-    : `${format(data.quando.start, "dd/MM/yyyy HH:mm", { locale: ptBR })} — ${format(data.quando.end, "HH:mm", { locale: ptBR })}`;
+    ? data.quando.start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })
+    : `${data.quando.start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })} ${data.quando.start.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} — ${data.quando.end.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>

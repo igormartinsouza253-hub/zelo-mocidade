@@ -1280,7 +1280,7 @@ export default function Calendario() {
         kindLabel: "Reunião",
         quando: { start, end, allDay: true },
         sections: [
-          { label: "Data", value: format(start, "dd/MM/yyyy", { locale: ptBR }) },
+          { label: "Data", value: start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }) },
           { label: "Tema", value: reuniao?.tema?.trim() ? reuniao.tema : "—" },
           { label: "Quem atendeu", value: reuniao?.quem_atendeu?.trim() ? reuniao.quem_atendeu : "—" },
           { label: "Palavra", value: reuniao?.palavra_referencia?.trim() ? reuniao.palavra_referencia : "—" },

@@ -95,7 +95,7 @@ export default function MobileCalendario() {
             id: r.id,
             kind: "reuniao",
             title: "Reunião",
-            startISO: `${r.data}T00:00:00.000Z`,
+            startISO: `${r.data}T00:00:00`,
             subtitle: r.tema || "Sem tema",
           });
         });
@@ -106,7 +106,7 @@ export default function MobileCalendario() {
             id: v.id,
             kind: "visita",
             title: "Visita",
-            startISO: `${v.data_visita}T00:00:00.000Z`,
+            startISO: `${v.data_visita}T00:00:00`,
             subtitle: v.motivo || undefined,
           });
         });
@@ -148,7 +148,7 @@ export default function MobileCalendario() {
           grouped.map(([day, dayItems]) => (
             <section key={day} className="space-y-2">
               <div className="px-1">
-                <h2 className="text-sm font-semibold text-foreground">{safeDateLabel(`${day}T00:00:00.000Z`)}</h2>
+                <h2 className="text-sm font-semibold text-foreground">{safeDateLabel(`${day}T00:00:00`)}</h2>
               </div>
               <div className="space-y-2">
                 {dayItems.map((it) => (
