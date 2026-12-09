@@ -6,6 +6,7 @@ type MobileStatsGridProps = {
   totalReunioes: number;
   mediaPresenca: number;
   ultimaReuniao: string;
+  periodoLabel?: string;
 };
 
 function formatUltimaReuniao(ultimaReuniao: string) {
@@ -36,6 +37,7 @@ export function MobileStatsGrid({
   totalReunioes,
   mediaPresenca,
   ultimaReuniao,
+  periodoLabel,
 }: MobileStatsGridProps) {
   const ultima = formatUltimaReuniao(ultimaReuniao);
 
@@ -84,6 +86,11 @@ export function MobileStatsGrid({
                   {item.label === "Última" && "month" in item && item.month && item.value !== "-" && (
                     <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                       {item.month}
+                    </div>
+                  )}
+                  {item.label === "Média" && periodoLabel && (
+                    <div className="text-[9px] font-medium text-muted-foreground leading-tight">
+                      {periodoLabel}
                     </div>
                   )}
                 </div>

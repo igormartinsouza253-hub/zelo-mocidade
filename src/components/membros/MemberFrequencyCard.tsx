@@ -47,12 +47,12 @@ export function MemberFrequencyCard({
         <div className="grid grid-cols-2 gap-2">
           <FrequencyMetric
             icon={CheckCircle2}
-            value={`${presencas} de ${totalReunioes}`}
+            value={totalReunioes > 0 ? `${presencas} de ${totalReunioes}` : "—"}
             label="Presenças em reuniões"
           />
           <FrequencyMetric
             icon={Percent}
-            value={`${taxaMensalPorcentagem}%`}
+            value={totalReunioes > 0 ? `${taxaMensalPorcentagem}%` : "—"}
             label="Taxa — últimos 30 dias"
           />
         </div>
@@ -61,7 +61,9 @@ export function MemberFrequencyCard({
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-muted-foreground">
             Taxa geral
           </p>
-          <p className="mt-1 text-lg font-bold tabular-nums text-foreground">{taxaGeralPorcentagem}%</p>
+          <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+            {totalReunioes > 0 ? `${taxaGeralPorcentagem}%` : "—"}
+          </p>
           <p className="text-xs text-muted-foreground">Em todas as reuniões registradas</p>
         </div>
 

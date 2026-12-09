@@ -190,12 +190,12 @@ export default function MobileEstatisticasReunioes() {
     return () => setConfig(null);
   }, [setConfig]);
 
+  // Etapa 2: o período rápido (1m/3m/todo) dirige as contas, como no Dashboard.
   useEffect(() => {
-    if (activeGroupId && avgStartPeriod && avgEndPeriod) {
-      void loadStats(avgStartPeriod, avgEndPeriod);
-    }
+    if (!activeGroupId) return;
+    void loadStats();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeGroupId, avgStartPeriod, avgEndPeriod]);
+  }, [activeGroupId, periodoRapido]);
 
   useEffect(() => {
     if (!activeGroupId) return;
@@ -722,6 +722,9 @@ export default function MobileEstatisticasReunioes() {
               </SelectContent>
             </Select>
           </div>
+          <p className="mt-1 text-[10px] text-muted-foreground">
+            Período: {PERIODO_LABEL[periodoRapido]}.
+          </p>
         </header>
 
         <section aria-label="Visão rápida">

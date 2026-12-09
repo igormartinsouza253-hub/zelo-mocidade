@@ -14,6 +14,12 @@ import { resumoFrequencia } from "@/lib/frequencia";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import {
+  filtrarPorPeriodo,
+  PERIODO_LABEL,
+  PERIODO_PADRAO,
+  type PeriodoFrequencia,
+} from "@/lib/frequencia";
+import {
   Carousel,
   CarouselContent,
   CarouselItem,
@@ -88,6 +94,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
   const [endPeriod, setEndPeriod] = useState<string>("");
   const [avgStartPeriod, setAvgStartPeriod] = useState<string>("");
   const [avgEndPeriod, setAvgEndPeriod] = useState<string>("");
+  const [periodoRapido, setPeriodoRapido] = useState<PeriodoFrequencia>(PERIODO_PADRAO);
   const [desktopCarouselApi, setDesktopCarouselApi] = useState<CarouselApi | null>(null);
   const [desktopCarouselIndex, setDesktopCarouselIndex] = useState(0);
 
@@ -114,6 +121,13 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
       loadStats(avgStartPeriod, avgEndPeriod);
     }
   }, [activeGroupId, avgStartPeriod, avgEndPeriod]);
+
+  // Etapa 2: o período rápido (1m/3m/todo) dirige as contas, como no Dashboard.
+  useEffect(() => {
+    if (!activeGroupId) return;
+    void loadStats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId, periodoRapido]);
 
   useEffect(() => {
     applyFilters();
@@ -263,7 +277,9 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
         query = query.gte("data", startDate).lte("data", endDate);
       }
 
-      const { data: reunioes } = await query;
+      const { data: reunioesRaw } = await query;
+      // Etapa 2: o período rápido estreita a lista antes das contas.
+      const reunioes = filtrarPorPeriodo(reunioesRaw ?? [], periodoRapido);
 
       if (!reunioes || reunioes.length === 0) {
         setStats({
@@ -1173,6 +1189,22 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
             <CardContent className="space-y-4">
               {/* Filtro de Período */}
               <div className="space-y-4 p-4 bg-muted/30 rounded-lg">
+                <div className="flex items-center justify-between gap-3">
+                  <label className="text-sm font-semibold">Período rápido</label>
+                  <Select value={periodoRapido} onValueChange={(v) => setPeriodoRapido(v as PeriodoFrequencia)}>
+                    <SelectTrigger className="w-40">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1m">{PERIODO_LABEL["1m"]}</SelectItem>
+                      <SelectItem value="3m">{PERIODO_LABEL["3m"]}</SelectItem>
+                      <SelectItem value="1y">{PERIODO_LABEL["1y"]}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="text-[10px] text-muted-foreground">
+                  Período: {PERIODO_LABEL[periodoRapido]}.
+                </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="text-sm font-semibold mb-2 block">Período Inicial</label>

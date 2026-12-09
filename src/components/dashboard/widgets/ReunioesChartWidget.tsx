@@ -39,6 +39,8 @@ interface ReunioesChartWidgetProps {
     Moços?: number;
     Moças?: number;
   }[];
+  /** Rótulo do período ativo (ex.: "últimos 3 meses"). */
+  periodoLabel?: string;
 }
 
 export const ReunioesChartWidget = ({
@@ -46,6 +48,7 @@ export const ReunioesChartWidget = ({
   compactMobile = false,
   dashboardSummary,
   reunioesRecentes,
+  periodoLabel,
 }: ReunioesChartWidgetProps) => {
   const SERIES_COLORS: Record<string, string> = {
     Crianças: resolveHslFromCssVar("--faixa-criancas", "51 100% 50%"),
@@ -385,6 +388,11 @@ export const ReunioesChartWidget = ({
             <p className="shrink-0 truncate text-[10px] font-bold leading-none opacity-95 2xl:mt-1">
               Últimas {meetings.length} reuniões registradas
             </p>
+            {periodoLabel && (
+              <p className="shrink-0 truncate text-[9px] font-semibold leading-none opacity-80 2xl:mt-1">
+                {periodoLabel}
+              </p>
+            )}
           </div>
 
           {summaryCards.map((item) => {
@@ -567,9 +575,9 @@ export const ReunioesChartWidget = ({
           <div className="min-w-0">
             <CardTitle className={compactMobile ? "text-[13px] font-semibold leading-none" : widgetTitleClass(titleTextSize)}>Gráfico de presença</CardTitle>
           </div>
-          <span className={compactMobile ? "text-[10px] font-medium text-primary-foreground/80" : "text-[11px] font-medium text-muted-foreground"}>
-            Últimas {meetings.length} reuniões
-          </span>
+                      <span className={compactMobile ? "text-[10px] font-medium text-primary-foreground/80" : "text-[11px] font-medium text-muted-foreground"}>
+              Últimas {meetings.length} reuniões{periodoLabel ? ` · ${periodoLabel}` : ""}
+            </span>
         </div>
       </CardHeader>
 

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Carousel, CarouselContent, CarouselItem, type CarouselApi } from "@/components/ui/carousel";
 
 import { MobileStatsGrid } from "@/components/dashboard/MobileStatsGrid";
+import { PERIODO_LABEL } from "@/lib/frequencia";
 import { ReunioesChartWidget } from "@/components/dashboard/widgets/ReunioesChartWidget";
 import { FaixaEtariaWidget } from "@/components/dashboard/widgets/FaixaEtariaWidget";
 import { TopMembrosWidget } from "@/components/dashboard/widgets/TopMembrosWidget";
@@ -90,6 +91,7 @@ export function MobileDashboardHome({
           totalReunioes={stats.totalReunioes}
           mediaPresenca={stats.mediaPresenca}
           ultimaReuniao={stats.ultimaReuniao}
+          periodoLabel={PERIODO_LABEL[topPeriod]}
         />
 
         <section aria-label="Atalhos" className="w-full md:col-span-2">
@@ -143,7 +145,7 @@ export function MobileDashboardHome({
                 <CarouselContent className="ml-0">
                   <CarouselItem className="pl-0">
                     <div className={slideHeightClass + " w-full min-w-0"}>
-                      <ReunioesChartWidget size="md" reunioesRecentes={frequenciaData.reunioesRecentes} compactMobile />
+                      <ReunioesChartWidget size="md" reunioesRecentes={frequenciaData.reunioesRecentes} compactMobile periodoLabel={PERIODO_LABEL[topPeriod]} />
                     </div>
                   </CarouselItem>
                   <CarouselItem className="pl-0">

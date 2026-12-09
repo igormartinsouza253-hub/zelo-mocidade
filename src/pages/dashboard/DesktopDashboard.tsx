@@ -5,6 +5,7 @@ import { NotasWidget } from "@/components/dashboard/widgets/NotasWidget";
 import { ReunioesChartWidget } from "@/components/dashboard/widgets/ReunioesChartWidget";
 import { TopMembrosWidget } from "@/components/dashboard/widgets/TopMembrosWidget";
 import type { DashboardFrequenciaData, DashboardNota, DashboardStats } from "@/hooks/dashboard/useDashboardData";
+import { PERIODO_LABEL } from "@/lib/frequencia";
 
 type DesktopDashboardProps = {
   stats: DashboardStats;
@@ -45,6 +46,7 @@ export function DesktopDashboard({
           size="lg"
           reunioesRecentes={frequenciaData.reunioesRecentes}
           dashboardSummary={dashboardSummary}
+          periodoLabel={PERIODO_LABEL[topPeriod]}
         />
       )}
     >
@@ -52,6 +54,7 @@ export function DesktopDashboard({
         size={size}
         reunioesRecentes={frequenciaData.reunioesRecentes}
         dashboardSummary={dashboardSummary}
+        periodoLabel={PERIODO_LABEL[topPeriod]}
       />
     </ExpandableWidget>
   );
