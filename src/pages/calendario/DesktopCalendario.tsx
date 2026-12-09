@@ -6,7 +6,8 @@ import type {
   EventInteractionArgs,
   ResizeEventArgs,
 } from "react-big-calendar/lib/addons/dragAndDrop";
-import { format, parse, startOfWeek, getDay, addDays, addWeeks, addMonths, addYears, isSameDay, isBefore, isAfter, startOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
+import { parse, startOfWeek, getDay, addDays, addWeeks, addMonths, addYears, isSameDay, isBefore, isAfter, startOfDay, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
+import { formatInSaoPaulo as format } from "@/lib/date-utils";
 import { ptBR } from "date-fns/locale";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";

@@ -18,6 +18,9 @@ const getSaoPauloOffset = (dateUtc: Date): string => {
   return `${sign}${hh}:${mm}`;
 };
 
+import { format as dateFnsFormat } from "date-fns";
+import { ptBR } from "date-fns/locale";
+
 const parseLocalDate = (value: string): Date | null => {
   if (!value) return null;
 
@@ -77,6 +80,11 @@ export const toDatetimeLocalValue = (date: Date): string => {
 /**
  * Interpreta um valor datetime-local como horário de America/Sao_Paulo.
  */
+export const formatInSaoPaulo = (date: Date, formatStr: string, options?: { locale?: any }): string => {
+  const wall = new Date(date.toLocaleString("en-US", { timeZone: SAO_PAULO_TZ }));
+  return dateFnsFormat(wall, formatStr, { locale: options?.locale ?? ptBR });
+};
+
 export const parseDatetimeLocalAsSaoPaulo = (value: string): Date => {
   const v = value.trim();
   if (!v) return new Date(NaN);

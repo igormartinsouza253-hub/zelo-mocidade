@@ -5,7 +5,6 @@ import {
   addMonths,
   endOfMonth,
   endOfWeek,
-  format,
   isSameDay,
   isSameMonth,
   parseISO,
@@ -37,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { formatInSaoPaulo as format } from "@/lib/date-utils";
 import { MobileEventUpsertDialog } from "@/pages/calendario/components/MobileEventUpsertDialog";
 import { MobileEventDetailsDialog, type MobileEventDetails } from "@/pages/calendario/components/MobileEventDetailsDialog";
 
