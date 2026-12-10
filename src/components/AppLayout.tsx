@@ -24,7 +24,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { DockPreferencesProvider } from "@/hooks/useDockPreferences";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -46,6 +46,7 @@ import { OfflineBanner } from "@/components/OfflineBanner";
 import { useOfflineMode } from "@/hooks/useOfflineMode";
 import { MobileAppPrompt } from "@/components/MobileAppPrompt";
 import { OnboardingTutorial } from "@/components/OnboardingTutorial";
+import { applyAppUpdate } from "@/lib/pwa";
 
 interface AppLayoutProps {
   children: React.ReactNode;
@@ -122,29 +123,28 @@ function AppLayoutShell({ children }: AppLayoutProps) {
   const navigate = useNavigate();
   const currentRoute = resolveRoute(location.pathname);
   const { config } = usePageHeader();
-  const [pendingUpdate, setPendingUpdate] = useState<((reloadPage?: boolean) => void | Promise<void>) | null>(null);
+  const [pendingUpdate, setPendingUpdate] = useState(false);
   const effectiveTitle = (config?.title ?? currentRoute.title).split(" - ")[0];
 
+  const applyUpdate = useCallback(async () => {
+    sessionStorage.setItem("zelo_update_handled", "1");
+    setPendingUpdate(false);
+    await applyAppUpdate();
+  }, []);
+
   useEffect(() => {
-    const onUpdateReady = (event: Event) => {
+    const onUpdateReady = () => {
       if (sessionStorage.getItem("zelo_update_handled") === "1") return;
-      const update = (event as CustomEvent<{ update?: (reloadPage?: boolean) => void | Promise<void> }>).detail?.update;
-      if (update) {
-        setPendingUpdate(() => update);
-        toast("Nova versão do Zelo disponível", {
-          description: "Uma nova versão foi baixada com melhorias e correções.",
-          action: { label: "Atualizar agora", onClick: () => {
-            sessionStorage.setItem("zelo_update_handled", "1");
-            setPendingUpdate(null);
-            void update(true);
-          } },
-          duration: 12000,
-        });
-      }
+      setPendingUpdate(true);
+      toast("Nova versão do Zelo disponível", {
+        description: "Uma nova versão foi baixada com melhorias e correções.",
+        action: { label: "Atualizar agora", onClick: () => void applyUpdate() },
+        duration: 12000,
+      });
     };
     window.addEventListener("zelo-update-ready", onUpdateReady);
     return () => window.removeEventListener("zelo-update-ready", onUpdateReady);
-  }, []);
+  }, [applyUpdate]);
 
   const { user, signOut } = useAuth();
   const { profile } = useCurrentProfile();
@@ -673,7 +673,7 @@ function AppLayoutShell({ children }: AppLayoutProps) {
     <>
        <div className="flex h-screen w-full flex-col overflow-hidden bg-background">
         <OfflineBanner />
-        {pendingUpdate && <div className="flex items-center justify-center gap-3 bg-primary px-3 py-2 text-xs text-primary-foreground" role="status"><span>Nova versão pronta. Atualize quando for conveniente.</span><button type="button" className="font-semibold underline" onClick={() => { sessionStorage.setItem("zelo_update_handled", "1"); setPendingUpdate(null); void pendingUpdate(true); }}>Atualizar agora</button><button type="button" aria-label="Adiar atualização" onClick={() => { sessionStorage.setItem("zelo_update_handled", "1"); setPendingUpdate(null); }}>Depois</button></div>}
+        {pendingUpdate && <div className="flex items-center justify-center gap-3 bg-primary px-3 py-2 text-xs text-primary-foreground" role="status"><span>Nova versão pronta. Atualize quando for conveniente.</span><button type="button" className="font-semibold underline" onClick={() => void applyUpdate()}>Atualizar agora</button><button type="button" aria-label="Adiar atualização" onClick={() => { sessionStorage.setItem("zelo_update_handled", "1"); setPendingUpdate(false); }}>Depois</button></div>}
         {/* Navegação principal desktop */}
         {!isMobileMode && (
           <header className="desktop-topbar relative hidden h-[68px] shrink-0 items-center px-[18px] md:flex">

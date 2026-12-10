@@ -3,24 +3,9 @@ import App from "./App.tsx";
 import "./index.css";
 
 import { registerSW } from "virtual:pwa-register";
+import { clearAppCaches } from "./lib/pwa";
 
 const RECOVERY_FLAG = "zelo_recovered_from_stale_app";
-
-async function clearAppCaches() {
-  if ("serviceWorker" in navigator) {
-    const regs = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(regs.map((registration) => registration.unregister()));
-  }
-
-  if ("caches" in window) {
-    const cacheNames = await caches.keys();
-    await Promise.all(
-      cacheNames
-        .filter((cacheName) => !cacheName.startsWith("zelo-offline-media"))
-        .map((cacheName) => caches.delete(cacheName)),
-    );
-  }
-}
 
 function isChunkLoadError(reason: unknown) {
   const message =

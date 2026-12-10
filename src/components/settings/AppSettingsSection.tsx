@@ -23,11 +23,9 @@ export function AppSettingsSection() {
       if (!registration) throw new Error("Service worker indisponível");
       await registration.update();
       if (registration.waiting) {
-        window.dispatchEvent(new CustomEvent("zelo-update-ready", { detail: { update: () => registration.waiting?.postMessage({ type: "SKIP_WAITING" }) } }));
-        window.setTimeout(() => { setChecking(false); window.location.reload(); }, 1500);
-      } else {
-        setChecking(false);
+        window.dispatchEvent(new Event("zelo-update-ready"));
       }
+      setChecking(false);
     } catch {
       setChecking(false);
     }
