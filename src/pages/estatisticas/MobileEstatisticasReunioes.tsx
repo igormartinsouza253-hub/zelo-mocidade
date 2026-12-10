@@ -38,6 +38,7 @@ import {
   resumoFrequencia,
 } from "@/lib/frequencia";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
+import { pluralS } from "@/lib/plural";
 import { cn } from "@/lib/utils";
 
 type Stats = {
@@ -667,8 +668,8 @@ export default function MobileEstatisticasReunioes() {
         label: previousRows.length ? "Comparativo mensal" : "Mês atual",
         title: difference > 0 ? "Participação em alta" : difference < 0 ? "Participação abaixo do mês anterior" : "Participação estável",
         description: previousRows.length
-          ? `Média de ${currentAverage} participantes por reunião no mês atual.`
-          : `Média de ${currentAverage} participantes nas reuniões deste mês.`,
+          ? `Média de ${currentAverage} ${pluralS(currentAverage, "participante")} por reunião no mês atual.`
+          : `Média de ${currentAverage} ${pluralS(currentAverage, "participante")} nas reuniões deste mês.`,
         value: differenceLabel,
         tone: differenceTone,
       },

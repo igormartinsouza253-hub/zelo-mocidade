@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { pluralS, pluralizar } from "@/lib/plural";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -171,7 +172,9 @@ function MobileMeetingCard({
             <h3 className="truncate text-sm font-bold text-foreground">{formatDateMobile(reuniao.data)}</h3>
             {!isExpanded ? (
               <>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">{totalParticipantes} participantes</p>
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                  {totalParticipantes} {pluralS(totalParticipantes, "participante")}
+                </p>
                 <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
                   Presença: {reuniao.membros_presentes ?? 0} de {reuniao.membros_ativos_no_registro ?? 0} (
                   {formatarPercentual(
@@ -213,17 +216,23 @@ function MobileMeetingCard({
               <div className="rounded-2xl bg-muted/45 p-2">
                 <UsersRound className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{totalParticipantes}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">participantes</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralS(totalParticipantes, "participante")}
+                </p>
               </div>
               <div className="rounded-2xl bg-muted/45 p-2">
                 <UserPlus className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{visitas}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">visitas</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralS(visitas, "visita")}
+                </p>
               </div>
               <div className="rounded-2xl bg-muted/45 p-2">
                 <Mic2 className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{recitativosIndividuais}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">individuais</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralizar(recitativosIndividuais, "individual", "individuais")}
+                </p>
               </div>
             </div>
 
@@ -1085,7 +1094,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-base font-extrabold text-foreground">{getMeetingTitle(reuniao)}</span>
                           <span className="mt-1 block truncate text-sm font-medium text-muted-foreground">
-                            {reuniao.totalParticipantes || 0} participantes | Total de recitativos: {reuniao.totalRecitativos || 0}
+                            {reuniao.totalParticipantes || 0} {pluralS(reuniao.totalParticipantes || 0, "participante")} | Total de recitativos: {reuniao.totalRecitativos || 0}
                           </span>
                           <span className="mt-0.5 block truncate text-xs font-semibold text-muted-foreground">
                             Presença: {getFrequenciaLabel(reuniao)}
@@ -1417,7 +1426,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                                   {reuniao.tema || "Sem tema definido"}
                                 </p>
                                 <p className="text-xs text-muted-foreground mt-1">
-                                  {reuniao.totalParticipantes} participantes
+                                  {reuniao.totalParticipantes} {pluralS(reuniao.totalParticipantes || 0, "participante")}
                                   <span className="ml-2 text-green-600 font-semibold">
                                     | Total Rec: {reuniao.totalRecitativos}
                                   </span>
@@ -1427,7 +1436,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                             {isMobile && (
                               <>
                                 <p className="text-xs text-muted-foreground mt-0.5">
-                                  {reuniao.totalParticipantes} participantes
+                                  {reuniao.totalParticipantes} {pluralS(reuniao.totalParticipantes || 0, "participante")}
                                 </p>
                                 <p className="text-[10px] text-green-600 font-semibold">
                                   Rec: {reuniao.totalRecitativos}
@@ -1600,7 +1609,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                                   </Pie>
                                   <Tooltip
                                     formatter={(value: number, name: string) => [
-                                      `${value} presentes`,
+                                      `${value} ${pluralS(Number(value), "presente")}`,
                                       name,
                                     ]}
                                     contentStyle={{

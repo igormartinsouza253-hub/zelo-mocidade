@@ -26,6 +26,7 @@ import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { cn } from "@/lib/utils";
 import { calcularTotalRecitativos } from "@/lib/reuniao";
+import { pluralS, pluralizar } from "@/lib/plural";
 
 const ENABLE_MEETING_SUMMARY_SLIDES = false;
 import { useActiveGroup } from "@/hooks/useActiveGroup";
@@ -609,7 +610,7 @@ const VisualizarReuniao = () => {
                           <p className="text-xs font-bold uppercase tracking-[0.14em] opacity-80">Total de recitativos</p>
                           <p className="mt-2 text-6xl font-black leading-none tabular-nums">{getTotalRecitativos()}</p>
                           <p className="mt-3 text-sm font-semibold opacity-85">
-                            {reuniao.recitativos_individuais || 0} individuais · {reuniao.numero_visitas || 0} visitas
+                            {reuniao.recitativos_individuais || 0} {pluralizar(reuniao.recitativos_individuais || 0, "individual", "individuais")} · {reuniao.numero_visitas || 0} {pluralS(reuniao.numero_visitas || 0, "visita")}
                           </p>
                         </div>
                         <div className="space-y-2">

@@ -511,7 +511,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
   if (!isMobile) {
     return (
       <div className="h-full min-h-0 w-full overflow-hidden bg-background p-3 md:p-4">
-        <div className="grid h-full min-h-0 grid-rows-[auto_auto_minmax(0,1fr)] gap-3">
+        <div className="grid h-full min-h-0 grid-rows-[auto_auto_auto_auto_minmax(0,1fr)] gap-3">
           <section className="flex min-h-[4.25rem] items-center justify-between gap-4 rounded-[20px] border border-border/60 bg-card/90 px-5 py-3 shadow-none">
             <div className="min-w-0">
               <h1 className="truncate text-xl font-extrabold text-foreground">Estatísticas e insights</h1>
@@ -542,7 +542,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
             </div>
           </section>
 
-          <Card className="h-[4.75rem] min-h-0 rounded-[18px] border-border/60 bg-card/90 shadow-none">
+          <Card className="h-[4.75rem] min-h-0 rounded-[18px] border-border/60 bg-card/90 py-0 shadow-none">
             <CardContent className="grid h-full grid-cols-4 p-0">
               {[
                 { label: "Reuniões no período", value: dashboardMeetingCount, helper: "encontros registrados", icon: CalendarDays, tone: "bg-secondary" },

@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
+import { pluralS } from "@/lib/plural";
 
 interface MeetingData {
   id: string;
@@ -397,8 +398,8 @@ export default function HistoricoReunioes() {
                     <p className="text-sm text-muted-foreground">{meeting.tema}</p>
                   </div>
                   <div className="text-right text-xs md:text-sm text-muted-foreground">
-                    <p className="font-medium">{meeting.count} membros</p>
-                    <p>{meeting.visitas} visitas</p>
+                    <p className="font-medium">{meeting.count} {pluralS(meeting.count, "membro")}</p>
+                    <p>{meeting.visitas} {pluralS(meeting.visitas, "visita")}</p>
                   </div>
                 </div>
               ))}
