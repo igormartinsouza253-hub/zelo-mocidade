@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { pluralS } from "@/lib/plural";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
@@ -601,7 +602,7 @@ const DetalhesReuniao = () => {
                     </p>
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      {selectedMembros.length} membros + {formData.numero_visitas} visitas ={" "}
+                      {selectedMembros.length} {pluralS(selectedMembros.length, "membro")} + {formData.numero_visitas} {pluralS(formData.numero_visitas, "visita")} ={" "}
                       {selectedMembros.length + formData.numero_visitas} total
                     </p>
                   )}

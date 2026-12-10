@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { pluralS } from "@/lib/plural";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { useQueryClient } from "@tanstack/react-query";
@@ -553,7 +554,7 @@ const NovaReuniao = () => {
                     </p>
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      {selectedMembros.length} membros + {formData.numero_visitas} visitas ={" "}
+                      {selectedMembros.length} {pluralS(selectedMembros.length, "membro")} + {formData.numero_visitas} {pluralS(formData.numero_visitas, "visita")} ={" "}
                       {selectedMembros.length + formData.numero_visitas} total
                       {formData.recitativos_individuais > 0 && (
                         <span className="ml-2 text-primary font-semibold">

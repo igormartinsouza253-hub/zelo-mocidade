@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { formatInSaoPaulo as format } from "@/lib/date-utils";
+import { pluralS } from "@/lib/plural";
 import { MobileEventUpsertDialog } from "@/pages/calendario/components/MobileEventUpsertDialog";
 import { MobileEventDetailsDialog, type MobileEventDetails } from "@/pages/calendario/components/MobileEventDetailsDialog";
 
@@ -1514,7 +1515,7 @@ export default function MobileCalendar() {
                                     reunião
                                   </Badge>
                                   <span className="text-[10px] text-muted-foreground">
-                                    {pres?.loading ? "Presenças…" : total === null ? "" : `${total} participantes`}
+                                    {pres?.loading ? "Presenças…" : total === null ? "" : `${total} ${pluralS(total ?? 0, "participante")}`}
                                   </span>
                                 </div>
                               </div>
