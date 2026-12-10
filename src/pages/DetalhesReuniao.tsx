@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,11 +24,17 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { cn } from "@/lib/utils";
+import { pluralS } from "@/lib/plural";
+import { Skeleton } from "@/components/ui/skeleton";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
 import { PrayerMemberPicker } from "@/components/reunioes/PrayerMemberPicker";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import { reuniaoSchema } from "@/lib/reuniaoSchema";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 
 // Lista de livros da Bíblia com seus capítulos
 const bibliaLivros: Record<string, number> = {
@@ -71,8 +77,11 @@ const DetalhesReuniao = () => {
   const isMobile = useIsMobile();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const queryClient = useQueryClient();
+  const { deleting, deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const formRef = useRef<HTMLFormElement | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingData, setLoadingData] = useState(true);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [membros, setMembros] = useState<Membro[]>([]);
   const [selectedMembros, setSelectedMembros] = useState<string[]>([]);
@@ -93,11 +102,6 @@ const DetalhesReuniao = () => {
   });
 
   const faixasEtarias = ["Crianças", "Meninos", "Meninas", "Moços", "Moças"];
-
-  useEffect(() => {
-    if (!activeGroupId) return;
-    void loadReuniao();
-  }, [activeGroupId, id]);
 
   useEffect(() => {
     setConfig({
@@ -131,12 +135,26 @@ const DetalhesReuniao = () => {
           {loading ? "Salvando..." : "Salvar"}
         </Button>
       ),
+      // O topbar desktop só renderiza desktopTopbarActions.
+      desktopTopbarActions: isMobile ? undefined : (
+        <Button
+          type="button"
+          variant="destructive"
+          size="icon"
+          onClick={() => setShowDeleteDialog(true)}
+          disabled={loading}
+          title="Excluir reunião"
+          aria-label="Excluir reunião"
+        >
+          <Trash2 className="h-4 w-4" />
+        </Button>
+      ),
     });
 
     return () => setConfig(null);
   }, [navigate, loading, setConfig, isMobile]);
 
-  const loadCargos = async (groupId: string | null) => {
+  const loadCargos = useCallback(async (groupId: string | null) => {
     if (!groupId) {
       setCargosDisponiveis([]);
       return;
@@ -153,9 +171,9 @@ const DetalhesReuniao = () => {
     } catch (error) {
       console.error("Erro ao carregar cargos:", error);
     }
-  };
+  }, []);
 
-  const loadMembros = async (groupId: string | null, presentMemberIds: string[] = []) => {
+  const loadMembros = useCallback(async (groupId: string | null, presentMemberIds: string[] = []) => {
     if (!groupId) {
       setMembros([]);
       return;
@@ -180,10 +198,11 @@ const DetalhesReuniao = () => {
     } catch (error) {
       console.error("Erro ao carregar membros:", error);
     }
-  };
+  }, []);
 
-  const loadReuniao = async () => {
-    if (!activeGroupId) return;
+  const loadReuniao = useCallback(async () => {
+    if (!activeGroupId || !id) return;
+    setLoadingData(true);
 
     try {
       const { data: reuniao, error: reuniaoError } = await supabase
@@ -221,16 +240,22 @@ const DetalhesReuniao = () => {
       setSelectedMembros(presentes);
       setMembrosQueOraram(
         (presencas || [])
-          .filter((p: any) => Boolean(p.orou))
-          .map((p: any) => p.membro_id)
+          .filter((p) => Boolean(p.orou))
+          .map((p) => p.membro_id)
       );
       await Promise.all([loadCargos(groupId), loadMembros(groupId, presentes)]);
     } catch (error) {
       console.error("Erro ao carregar reunião:", error);
       toast.error("Erro ao carregar dados da reunião");
       navigate("/reunioes");
+    } finally {
+      setLoadingData(false);
     }
-  };
+  }, [activeGroupId, id, loadCargos, loadMembros, navigate]);
+
+  useEffect(() => {
+    void loadReuniao();
+  }, [loadReuniao]);
 
   const toggleCargo = (cargoNome: string) => {
     setSelectedCargos((prev) =>
@@ -309,6 +334,35 @@ const DetalhesReuniao = () => {
         throw new Error("missing_group_id");
       }
 
+      // Etapa 4.3: mesma validação da criação.
+      const validation = reuniaoSchema.safeParse({
+        data: formData.data,
+        tema: formData.tema,
+        observacoes: formData.observacoes,
+        quem_atendeu: formData.quem_atendeu,
+        palavra_referencia: formData.palavra_referencia,
+      });
+      if (!validation.success) {
+        toast.error(validation.error.issues[0]?.message || "Dados inválidos");
+        setLoading(false);
+        return;
+      }
+
+      // Aviso (não bloqueio) se já existir reunião na mesma data.
+      try {
+        const { data: duplicadas } = await supabase
+          .from("reunioes")
+          .select("id")
+          .eq("group_id", reuniaoGroupId)
+          .eq("data", formData.data)
+          .neq("id", id);
+        if (duplicadas && duplicadas.length > 0) {
+          toast.warning("Já existe uma reunião nesta data.");
+        }
+      } catch {
+        // ignora falha na checagem de duplicidade
+      }
+
       const { error: reuniaoError } = await supabase
         .from("reunioes")
         .update({
@@ -317,6 +371,9 @@ const DetalhesReuniao = () => {
           observacoes: formData.observacoes,
           numero_visitas: formData.numero_visitas,
           recitativos_individuais: formData.recitativos_individuais || 0,
+          // Etapa 2: reescreve o número congelado ao salvar a edição.
+          membros_presentes: selectedMembros.length,
+          membros_ativos_no_registro: membros.filter((m) => m.ativo !== false).length,
           quem_atendeu: formData.quem_atendeu || null,
           palavra_referencia: formData.palavra_referencia || null,
           // Não alteramos o campo antigo de orações aqui, para preservar dados anteriores.
@@ -357,6 +414,7 @@ const DetalhesReuniao = () => {
       }
 
       toast.success("Reunião atualizada com sucesso!");
+      queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(activeGroupId) });
       navigate("/reunioes");
     } catch (error) {
       console.error("Erro ao atualizar reunião:", error);
@@ -366,31 +424,17 @@ const DetalhesReuniao = () => {
     }
   };
 
-  const handleDelete = async () => {
-    setLoading(true);
-
-    try {
-      // Primeiro deletar as presenças
-      if (!reuniaoGroupId) {
-        throw new Error("missing_group_id");
-      }
-
-      await supabase.from("presencas").delete().eq("reuniao_id", id).eq("group_id", reuniaoGroupId);
-
-      // Depois deletar a reunião
-      const { error } = await supabase.from("reunioes").delete().eq("id", id).eq("group_id", reuniaoGroupId);
-
-      if (error) throw error;
-
-      toast.success("Reunião excluída com sucesso!");
-      navigate("/reunioes");
-    } catch (error) {
-      console.error("Erro ao excluir reunião:", error);
-      toast.error("Erro ao excluir reunião");
-    } finally {
-      setLoading(false);
-    }
-  };
+  if (loadingData) {
+    return (
+      <div className="w-full h-full flex justify-start p-4">
+        <div className="w-full space-y-3">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-24 w-full rounded-3xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="w-full h-full flex justify-start">
@@ -520,6 +564,23 @@ const DetalhesReuniao = () => {
                     </p>
                   </div>
 
+                  {!isMobile && (
+                    <div className="grid w-full grid-cols-2 gap-3 border-t border-border/45 pt-4">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full rounded-xl"
+                        onClick={() => navigate("/reunioes")}
+                        disabled={loading}
+                      >
+                        Cancelar
+                      </Button>
+                      <Button type="submit" className="w-full rounded-xl" disabled={loading}>
+                        {loading ? "Salvando..." : "Salvar alterações"}
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Input de oração removido: agora é marcado diretamente na lista de presença */}
                 </CardContent>
               </Card>
@@ -541,7 +602,7 @@ const DetalhesReuniao = () => {
                     </p>
                   ) : (
                     <p className="text-sm text-muted-foreground">
-                      {selectedMembros.length} membros + {formData.numero_visitas} visitas ={" "}
+                      {selectedMembros.length} {pluralS(selectedMembros.length, "membro")} + {formData.numero_visitas} {pluralS(formData.numero_visitas, "visita")} ={" "}
                       {selectedMembros.length + formData.numero_visitas} total
                     </p>
                   )}
@@ -762,6 +823,16 @@ const DetalhesReuniao = () => {
         </form>
       </div>
       <MobileActionBar floating>
+        <Button
+          type="button"
+          variant="destructive"
+          className="col-span-2 gap-2"
+          onClick={() => setShowDeleteDialog(true)}
+          disabled={loading}
+        >
+          <Trash2 className="h-4 w-4" />
+          Excluir reunião
+        </Button>
         <Button type="button" variant="outline" onClick={() => navigate("/reunioes")} disabled={loading}>
           Cancelar
         </Button>
@@ -782,7 +853,8 @@ const DetalhesReuniao = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={handleDelete}
+              onClick={() => void deleteReuniao(id, reuniaoGroupId)}
+              disabled={deleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Excluir

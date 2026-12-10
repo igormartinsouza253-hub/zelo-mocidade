@@ -6,6 +6,7 @@ type MobileStatsGridProps = {
   totalReunioes: number;
   mediaPresenca: number;
   ultimaReuniao: string;
+  periodoLabel?: string;
 };
 
 function formatUltimaReuniao(ultimaReuniao: string) {
@@ -24,7 +25,7 @@ function formatUltimaReuniao(ultimaReuniao: string) {
   const data = new Date(ano, mes - 1, dia);
   const day = String(data.getDate()).padStart(2, "0");
   const month = data
-    .toLocaleString("pt-BR", { month: "short" })
+    .toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", month: "short" })
     .toUpperCase()
     .slice(0, 3);
 
@@ -36,6 +37,7 @@ export function MobileStatsGrid({
   totalReunioes,
   mediaPresenca,
   ultimaReuniao,
+  periodoLabel,
 }: MobileStatsGridProps) {
   const ultima = formatUltimaReuniao(ultimaReuniao);
 
@@ -69,10 +71,10 @@ export function MobileStatsGrid({
         {items.map((item) => (
           <Card
             key={item.label}
-            className="overflow-hidden rounded-3xl border-border/55 bg-card/90 text-card-foreground shadow-[var(--shadow-card)]"
+            className="overflow-hidden rounded-[18px] border-border/55 bg-card text-card-foreground shadow-none"
           >
             <CardContent className="p-3 flex items-center gap-2.5">
-              <div className="h-9 w-9 shrink-0 rounded-2xl bg-muted flex items-center justify-center">
+              <div className="h-9 w-9 shrink-0 rounded-[11px] bg-muted/70 flex items-center justify-center">
                 <item.icon className="h-4 w-4 text-foreground" />
               </div>
 
@@ -84,6 +86,11 @@ export function MobileStatsGrid({
                   {item.label === "Última" && "month" in item && item.month && item.value !== "-" && (
                     <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
                       {item.month}
+                    </div>
+                  )}
+                  {item.label === "Média" && periodoLabel && (
+                    <div className="text-[9px] font-medium text-muted-foreground leading-tight">
+                      {periodoLabel}
                     </div>
                   )}
                 </div>

@@ -24,14 +24,16 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   data: EventDetailsDrawerData | null;
   onEditar?: () => void;
+  onExcluir?: () => void;
+  canExcluir?: boolean;
 };
 
-export function EventDetailsDrawer({ open, onOpenChange, data, onEditar }: Props) {
+export function EventDetailsDrawer({ open, onOpenChange, data, onEditar, onExcluir, canExcluir }: Props) {
   if (!data) return null;
 
   const whenText = data.quando.allDay
-    ? format(data.quando.start, "dd/MM/yyyy", { locale: ptBR })
-    : `${format(data.quando.start, "dd/MM/yyyy HH:mm", { locale: ptBR })} — ${format(data.quando.end, "HH:mm", { locale: ptBR })}`;
+    ? data.quando.start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })
+    : `${data.quando.start.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" })} ${data.quando.start.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })} — ${data.quando.end.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" })}`;
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange} modal={false}>
@@ -92,8 +94,13 @@ export function EventDetailsDrawer({ open, onOpenChange, data, onEditar }: Props
           <div className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:justify-end">
             {data.footer ? (
               data.footer
-            ) : data.canEdit && onEditar ? (
-              <Button onClick={onEditar}>Editar</Button>
+            ) : data.canEdit && (onEditar || onExcluir) ? (
+              <>
+                {onExcluir && canExcluir !== false ? (
+                  <Button variant="destructive" onClick={onExcluir}>Excluir</Button>
+                ) : null}
+                {onEditar ? <Button onClick={onEditar}>Editar</Button> : null}
+              </>
             ) : (
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Fechar

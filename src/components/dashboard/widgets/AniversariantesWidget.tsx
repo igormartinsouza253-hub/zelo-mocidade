@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ChevronLeft, ChevronRight, UserRound } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { MemberPhotoImage } from "@/components/membros/MemberPhotoImage";
 import { Card, CardContent } from "@/components/ui/card";
 import { useExpandableWidget } from "@/components/dashboard/ExpandableWidget";
 import type { WidgetSize } from "../types";
@@ -372,7 +373,7 @@ export const AniversariantesWidget = ({
                       >
                         <div className="relative min-h-0 flex-1 overflow-hidden rounded-[10px] bg-primary/25">
                           {item.foto_url ? (
-                            <img
+                            <MemberPhotoImage
                               src={item.foto_url}
                               alt={item.nome}
                               className="h-full w-full object-cover"

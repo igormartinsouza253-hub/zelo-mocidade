@@ -1,4 +1,5 @@
 import React from "react";
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   Award,
@@ -8,8 +9,6 @@ import {
   Home,
   LayoutGrid,
   MapPin,
-  Search,
-  Settings,
   StickyNote,
   Users,
 } from "lucide-react";
@@ -35,14 +34,17 @@ const MENU_PAGES: DockItem[] = [
   { id: "notas", label: "Notas", url: "/notas", icon: StickyNote },
   { id: "visitas", label: "Visitas", url: "/visitas", icon: MapPin },
   { id: "estatisticas", label: "Estat\u00edsticas", url: "/estatisticas", icon: BarChart3 },
-  { id: "busca", label: "Busca", url: "/busca", icon: Search },
   { id: "cargos", label: "Cargos", url: "/cargos", icon: Award },
-  { id: "config", label: "Config.", url: "/configuracoes", icon: Settings },
 ];
 
 export function MobileBottomNav() {
   const location = useLocation();
   const currentPath = location.pathname;
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
 
   const isActive = (path: string) => {
     if (path === "/") return currentPath === "/";
@@ -53,7 +55,7 @@ export function MobileBottomNav() {
     <nav className="pointer-events-none fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.625rem)] z-50 flex justify-center px-4 md:hidden">
       <div className="pointer-events-auto flex w-full max-w-[22rem] items-end gap-2">
         <div className="min-w-0 flex-1 rounded-3xl border border-border/65 bg-background/95 shadow-[var(--shadow-card)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/90">
-          <div className="flex h-16 items-center gap-1.5 px-2 py-2">
+          <div className="flex h-16 items-center gap-1 px-1.5 py-2">
             {FIXED_DOCK.map((item) => {
               const active = isActive(item.url);
               const Icon = item.icon;
@@ -73,7 +75,7 @@ export function MobileBottomNav() {
                     }`}
                   >
                     <Icon className="h-5 w-5" />
-                    <span className="mt-1 text-[10px] font-semibold leading-none">
+                    <span className="mt-1 whitespace-nowrap text-[9px] font-semibold leading-none tracking-tight">
                       {item.label}
                     </span>
                   </div>
@@ -83,7 +85,7 @@ export function MobileBottomNav() {
           </div>
         </div>
 
-        <Popover>
+        <Popover open={menuOpen} onOpenChange={setMenuOpen}>
           <PopoverTrigger asChild>
             {(() => {
               const fixedActive = FIXED_DOCK.some((item) => isActive(item.url));
@@ -94,11 +96,11 @@ export function MobileBottomNav() {
               return (
                 <button
                   type="button"
-                  className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-3xl border border-border/65 bg-background/95 text-foreground shadow-[var(--shadow-card)] backdrop-blur-xl transition-colors hover:bg-accent/40 supports-[backdrop-filter]:bg-background/90"
+                  className="flex h-16 w-[4.5rem] shrink-0 flex-col items-center justify-center rounded-3xl border border-border/65 bg-background/95 text-foreground shadow-[var(--shadow-card)] backdrop-blur-xl transition-colors hover:bg-accent/40 supports-[backdrop-filter]:bg-background/90"
                   aria-label={fixedActive ? "Abrir menu" : `Abrir menu (${label})`}
                 >
                   <MenuIcon className="h-5 w-5" />
-                  <span className="mt-1 max-w-[3.25rem] truncate text-[10px] font-semibold leading-none">
+                  <span className="mt-1 whitespace-nowrap text-[9px] font-semibold leading-none tracking-tight">
                     {label}
                   </span>
                 </button>
@@ -111,7 +113,7 @@ export function MobileBottomNav() {
             sideOffset={12}
             className="w-[calc(100vw-2rem)] max-w-[22rem] rounded-3xl border border-border/55 bg-background/98 p-3 shadow-[var(--shadow-card)] backdrop-blur-xl supports-[backdrop-filter]:bg-background/94"
           >
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-4 gap-2">
               {MENU_PAGES.map((item) => {
                 const Icon = item.icon;
 
@@ -119,6 +121,7 @@ export function MobileBottomNav() {
                   <NavLink
                     key={item.id}
                     to={item.url}
+                    onClick={() => setMenuOpen(false)}
                     className="flex min-h-[88px] flex-col items-center justify-center gap-2 rounded-2xl border border-border/60 bg-card/72 p-2.5 transition-colors hover:bg-accent/40"
                   >
                     <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-[var(--shadow-card)]">

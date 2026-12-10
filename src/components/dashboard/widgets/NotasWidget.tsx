@@ -61,6 +61,7 @@ const getNoteParts = (conteudo: string) => {
 const formatNoteDate = (dateString: string) => {
   const date = new Date(dateString);
   const formatted = date.toLocaleDateString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
     day: "2-digit",
     month: "long",
   });
@@ -93,7 +94,7 @@ export const NotasWidget = ({ size, notas, desktopDashboard = false }: NotasWidg
 
   useEffect(() => {
     return () => cancelScheduledNavigate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+
   }, []);
 
   const notasOrdenadas = [...notas].sort(

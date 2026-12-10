@@ -28,7 +28,7 @@ export const StatsWidget = ({
     if (!Number.isNaN(ano) && !Number.isNaN(mes) && !Number.isNaN(dia)) {
       const data = new Date(ano, mes - 1, dia);
       ultimaDia = String(data.getDate()).padStart(2, "0");
-      ultimaMes = data.toLocaleString("pt-BR", { month: "short" }).toUpperCase().slice(0, 3);
+      ultimaMes = data.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", month: "short" }).toUpperCase().slice(0, 3);
     }
   }
 

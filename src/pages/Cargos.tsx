@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Award, CheckCircle2, Pencil, Plus, Search, Trash2, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -59,6 +60,15 @@ export default function Cargos() {
   const { setConfig } = usePageHeader();
   const { activeGroupId, loading: loadingActiveGroup } = useActiveGroup();
   const isMobile = useIsMobile();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  // O menu "+" do desktop e o botão do topo abrem a criação por /cargos?new=1.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    setAddMode(true);
+    setNovoCargo("");
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     setConfig({
@@ -85,23 +95,40 @@ export default function Cargos() {
           </Button>
         ) : undefined,
       },
-      mobilePrimaryAction: {
-        label: addMode ? "Salvar cargo" : "Novo cargo",
-        icon: addMode ? CheckCircle2 : Plus,
-        onClick: () => {
-          if (!addMode) {
-            setAddMode(true);
-            setNovoCargo("");
-            return;
-          }
-          void handleCreateCargo(novoCargo);
-        },
-      },
+      mobileActions: (
+        <Button
+          type="button"
+          className="min-w-[8.5rem] gap-2"
+          disabled={addMode && !novoCargo.trim()}
+          onClick={() => {
+            if (!addMode) {
+              setAddMode(true);
+              setNovoCargo("");
+              return;
+            }
+            void handleCreateCargo(novoCargo);
+          }}
+        >
+          {addMode ? <CheckCircle2 className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+          {addMode ? "Salvar cargo" : "Novo cargo"}
+        </Button>
+      ),
       primaryActions: !isMobile ? (
         <Button type="button" className="gap-2" onClick={() => setAddMode(true)}>
           <Plus className="h-4 w-4" />
           Novo cargo
         </Button>
+      ) : undefined,
+      // O topbar desktop só renderiza desktopTopbarActions.
+      desktopTopbarActions: !isMobile ? (
+        <button
+          type="button"
+          onClick={() => setAddMode(true)}
+          className="inline-flex h-8 items-center gap-1.5 rounded-[14px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Novo cargo
+        </button>
       ) : undefined,
     });
 
@@ -398,6 +425,12 @@ export default function Cargos() {
             <p className="mt-1 text-xs text-muted-foreground">
               {search.trim() ? "Tente buscar por outro nome." : "Crie o primeiro cargo para organizar os membros."}
             </p>
+            {!search.trim() ? (
+              <Button type="button" className="mt-4 gap-2" onClick={() => setAddMode(true)}>
+                <Plus className="h-4 w-4" />
+                Novo cargo
+              </Button>
+            ) : null}
           </div>
         ) : (
           <div className="grid gap-2 md:grid-cols-2">
@@ -496,7 +529,7 @@ export default function Cargos() {
       </section>
 
       <Dialog open={!!selectedCargo} onOpenChange={(open) => !open && setSelectedCargo(null)}>
-        <DialogContent className="left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100dvw-1rem)] max-w-[calc(100dvw-1rem)] flex-col overflow-hidden rounded-3xl p-0 sm:max-w-md">
+        <DialogContent className="left-1/2 flex max-h-[calc(100dvh-2rem)] w-[calc(100dvw-2rem)] max-w-[calc(100dvw-2rem)] flex-col overflow-hidden rounded-2xl p-0 sm:max-w-md">
           <DialogHeader className="shrink-0">
             <DialogTitle className="flex min-w-0 items-center gap-2 px-5 pt-5">
               <Users className="h-4 w-4 text-primary" />

@@ -19,18 +19,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { toDatetimeLocalValue, parseDatetimeLocalAsSaoPaulo } from "@/lib/date-utils";
 
 type EventoTipo = "ajuntamento" | "saida" | "visita";
-
-function toDatetimeLocalValue(date: Date) {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const yyyy = date.getFullYear();
-  const mm = pad(date.getMonth() + 1);
-  const dd = pad(date.getDate());
-  const hh = pad(date.getHours());
-  const mi = pad(date.getMinutes());
-  return `${yyyy}-${mm}-${dd}T${hh}:${mi}`;
-}
 
 type Props = {
   open: boolean;
@@ -118,8 +109,8 @@ export function MobileEventUpsertDialog({
 
     setSaving(true);
     try {
-      const start = new Date(inicio);
-      const end = new Date(fim);
+      const start = parseDatetimeLocalAsSaoPaulo(inicio);
+      const end = parseDatetimeLocalAsSaoPaulo(fim);
 
       if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
         toast.error("Datas inválidas.");
@@ -174,8 +165,8 @@ export function MobileEventUpsertDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          "left-0 top-auto bottom-0 max-h-[92svh] max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-t-3xl border-border/60 bg-background p-0 shadow-[var(--shadow-card)]",
-          "sm:left-[50%] sm:top-[50%] sm:bottom-auto sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-3xl",
+          "left-3 right-3 top-auto bottom-[max(env(safe-area-inset-bottom),0.75rem)] w-auto max-h-[92svh] max-w-none translate-x-0 translate-y-0 gap-0 overflow-hidden rounded-2xl border-border/60 bg-background p-0 shadow-[var(--shadow-elevated)]",
+          "sm:left-1/2 sm:right-auto sm:top-1/2 sm:bottom-auto sm:w-[calc(100%-2rem)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%]",
         )}
       >
         <DialogHeader className="px-4 pb-2 pt-4 text-left">

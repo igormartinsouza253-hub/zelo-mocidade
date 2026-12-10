@@ -33,6 +33,7 @@ import { MemberInformationCard } from "@/components/membros/MemberInformationCar
 import { MemberFrequencyCard } from "@/components/membros/MemberFrequencyCard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { MemberInsightsCarousel } from "@/components/membros/MemberInsightsCarousel";
+import { MemberPhotoImage } from "@/components/membros/MemberPhotoImage";
 
 interface Membro {
   id: string;
@@ -237,6 +238,42 @@ const VisualizarMembro = () => {
           Editar informações
         </Button>
       ) : undefined,
+      // O topbar desktop só renderiza desktopTopbarActions; sem isso as ações
+      // ficavam visíveis apenas no dock mobile.
+      desktopTopbarActions: !isMobile ? (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate(`/membros/editar/${membro.id}`)}
+            className="inline-flex h-8 items-center gap-1.5 rounded-[14px] bg-primary px-3 text-xs font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <Edit className="h-3.5 w-3.5" />
+            Editar
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-[14px] bg-secondary text-destructive transition-colors hover:bg-destructive hover:text-destructive-foreground"
+                aria-label="Ações do membro"
+                title="Ações do membro"
+              >
+                <MoreVertical className="h-4 w-4" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => navigate("/membros")}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Voltar aos membros
+              </DropdownMenuItem>
+              <DropdownMenuItem className="text-destructive" onClick={handleDelete}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                Excluir ou inativar membro
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ) : undefined,
       secondaryActions: !isMobile ? (
         <>
           <Button type="button" variant="outline" onClick={() => navigate("/membros")} className="gap-2">
@@ -318,7 +355,7 @@ const VisualizarMembro = () => {
     if (creatorId) idsToResolve.add(creatorId);
 
     const { data: groupData } = await supabase
-      .from("groups")
+      .from("management_groups")
       .select("created_by")
       .eq("id", activeGroupId)
       .maybeSingle();
@@ -400,14 +437,14 @@ const VisualizarMembro = () => {
         .from("reunioes")
         .select("*", { count: "exact", head: true })
         .eq("group_id", activeGroupId)
-        .gte("data", umMesAtras.toISOString().split("T")[0]);
+        .gte("data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
       const { count: presencasMes } = await supabase
         .from("presencas")
         .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
         .eq("membro_id", id)
         .eq("group_id", activeGroupId)
-        .gte("reunioes.data", umMesAtras.toISOString().split("T")[0]);
+        .gte("reunioes.data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
       const taxaMensal = reunioesMes ? ((presencasMes || 0) / reunioesMes) * 100 : 0;
 
@@ -422,7 +459,7 @@ const VisualizarMembro = () => {
         .from("reunioes")
         .select("id, data")
         .eq("group_id", activeGroupId)
-        .gte("data", seisMesesAtras.toISOString().split("T")[0])
+        .gte("data", seisMesesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }))
         .order("data", { ascending: true });
 
       const presencasDatas = new Set(
@@ -488,14 +525,16 @@ const VisualizarMembro = () => {
 
   const calcularIdade = (dataNascimento: string | null) => {
     if (!dataNascimento) return null;
+    const normalized = dataNascimento.includes("T") ? dataNascimento.split("T")[0] : dataNascimento;
+    const [year, month, day] = normalized.split("-").map(Number);
+    if (!year || !month || !day) return null;
     const hoje = new Date();
-    const nascimento = new Date(dataNascimento);
-    let idade = hoje.getFullYear() - nascimento.getFullYear();
-    const mes = hoje.getMonth() - nascimento.getMonth();
-    if (mes < 0 || (mes === 0 && hoje.getDate() < nascimento.getDate())) {
+    let idade = hoje.getFullYear() - year;
+    const mes = hoje.getMonth() + 1 - month;
+    if (mes < 0 || (mes === 0 && hoje.getDate() < day)) {
       idade--;
     }
-    return idade;
+    return idade >= 0 && idade <= 120 ? idade : null;
   };
 
   const parseDataAniversario = (valor: string | null | undefined): Date | null => {
@@ -789,7 +828,7 @@ const VisualizarMembro = () => {
           </DialogHeader>
           {membro.foto_url && (
             <div className="bg-card p-3">
-              <img
+              <MemberPhotoImage
                 src={membro.foto_url}
                 alt={membro.nome}
                 className="aspect-square w-full rounded-3xl object-cover"

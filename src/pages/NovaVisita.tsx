@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +22,11 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { cn } from "@/lib/utils";
+import { MeetingDateInput } from "@/components/reunioes/MeetingDateInput";
+import { useAuth } from "@/hooks/useAuth";
+import { useOfflineMode } from "@/hooks/useOfflineMode";
+import { OfflineFormStatus } from "@/components/OfflineFormStatus";
+import { deleteOfflineDraft, enqueueOfflineMutation, readOfflineDraft, saveOfflineDraft } from "@/offline/offlineDb";
 
 interface Membro {
   id: string;
@@ -38,6 +43,7 @@ interface VisitaRow {
   motivo: string;
   membros_presentes: string[];
   observacoes: string | null;
+  concluida_em?: string | null;
   is_past: boolean;
 }
 
@@ -50,6 +56,8 @@ const NovaVisita = () => {
   const [searchParams] = useSearchParams();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const { user } = useAuth();
+  const { status } = useOfflineMode();
 
   const [membros, setMembros] = useState<Membro[]>([]);
   const [loadingMembros, setLoadingMembros] = useState(true);
@@ -65,6 +73,29 @@ const NovaVisita = () => {
   const [observacoes, setObservacoes] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [linkedEventoId, setLinkedEventoId] = useState<string | null>(null);
+  const [draftReady, setDraftReady] = useState(false);
+  const [draftSaved, setDraftSaved] = useState(false);
+  const [queued, setQueued] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id || !activeGroupId || searchParams.get("id")) { setDraftReady(true); return; }
+    let cancelled = false;
+    void readOfflineDraft(user.id, activeGroupId, "visit").then((draft) => {
+      if (cancelled) return;
+      if (draft) {
+        const value = draft.value as { tipoVisita: "passada" | "futura"; membroVisitadoId: string; dataVisitaDate: string; dataVisitaTime: string; motivo: string; membrosPresentesIds: string[]; observacoes: string };
+        setTipoVisita(value.tipoVisita); setMembroVisitadoId(value.membroVisitadoId); setDataVisitaDate(value.dataVisitaDate); setDataVisitaTime(value.dataVisitaTime); setMotivo(value.motivo); setMembrosPresentesIds(value.membrosPresentesIds); setObservacoes(value.observacoes); setDraftSaved(true);
+      }
+      setDraftReady(true);
+    }).catch((error) => console.warn("Não foi possível restaurar a visita salva:", error));
+    return () => { cancelled = true; };
+  }, [activeGroupId, searchParams, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !activeGroupId || !draftReady || searchParams.get("id")) return;
+    const timeout = window.setTimeout(() => void saveOfflineDraft(user.id, activeGroupId, "visit", { tipoVisita, membroVisitadoId, dataVisitaDate, dataVisitaTime, motivo, membrosPresentesIds, observacoes }).then(() => setDraftSaved(true)).catch((error) => console.warn("Não foi possível salvar a visita:", error)), 350);
+    return () => window.clearTimeout(timeout);
+  }, [activeGroupId, dataVisitaDate, dataVisitaTime, draftReady, membroVisitadoId, membrosPresentesIds, motivo, observacoes, searchParams, tipoVisita, user?.id]);
 
   useEffect(() => {
     const baseBreadcrumbs = [
@@ -85,33 +116,7 @@ const NovaVisita = () => {
     return () => setConfig(null);
   }, [editingId, setConfig]);
 
-  useEffect(() => {
-    if (!activeGroupId) return;
-    void loadMembros();
-  }, [activeGroupId]);
-
-  useEffect(() => {
-    const id = searchParams.get("id");
-    const membroId = searchParams.get("membroId");
-    const eventoId = searchParams.get("eventoId");
-    const data = searchParams.get("data");
-
-    if (eventoId) setLinkedEventoId(eventoId);
-
-    if (id) {
-      setEditingId(id);
-      void loadVisita(id);
-    } else if (membroId) {
-      setMembroVisitadoId(membroId);
-    }
-
-    if (!id && data && /^\d{4}-\d{2}-\d{2}$/.test(data)) {
-      setDataVisitaDate(data);
-      setTipoVisita(isDatePast(data) ? "passada" : "futura");
-    }
-  }, [searchParams, activeGroupId]);
-
-  const loadMembros = async () => {
+  const loadMembros = useCallback(async () => {
     if (!activeGroupId) return;
 
     try {
@@ -130,7 +135,7 @@ const NovaVisita = () => {
     } finally {
       setLoadingMembros(false);
     }
-  };
+  }, [activeGroupId]);
 
   const isoToDateInput = (iso: string) => {
     const d = new Date(iso);
@@ -165,7 +170,7 @@ const NovaVisita = () => {
     return selected.getTime() < todayStart.getTime();
   };
 
-  const loadVisita = async (id: string) => {
+  const loadVisita = useCallback(async (id: string) => {
     if (!activeGroupId) return;
 
     try {
@@ -180,7 +185,7 @@ const NovaVisita = () => {
       if (error) throw error;
       if (!data) return;
 
-      setTipoVisita(data.is_past ? "passada" : "futura");
+      setTipoVisita(data.concluida_em ? "passada" : "futura");
       setMembroVisitadoId(data.membro_visitado_id);
       setDataVisitaDate(data.data_visita ? isoToDateInput(data.data_visita) : "");
       setDataVisitaTime(data.data_visita ? isoToTimeInput(data.data_visita) : "");
@@ -193,7 +198,32 @@ const NovaVisita = () => {
     } finally {
       setLoadingVisita(false);
     }
-  };
+  }, [activeGroupId]);
+
+  useEffect(() => {
+    void loadMembros();
+  }, [loadMembros]);
+
+  useEffect(() => {
+    const id = searchParams.get("id");
+    const membroId = searchParams.get("membroId");
+    const eventoId = searchParams.get("eventoId");
+    const data = searchParams.get("data");
+
+    if (eventoId) setLinkedEventoId(eventoId);
+
+    if (id) {
+      setEditingId(id);
+      void loadVisita(id);
+    } else if (membroId) {
+      setMembroVisitadoId(membroId);
+    }
+
+    if (!id && data && /^\d{4}-\d{2}-\d{2}$/.test(data)) {
+      setDataVisitaDate(data);
+      setTipoVisita(isDatePast(data) ? "passada" : "futura");
+    }
+  }, [loadVisita, searchParams]);
 
   const toggleMembroPresente = (id: string) => {
     setMembrosPresentesIds((prev) =>
@@ -237,15 +267,10 @@ const NovaVisita = () => {
 
     const hasDate = Boolean(dataVisitaDate);
 
-    // Se a data for passada, obriga preencher hora.
-    const datePast = hasDate ? isDatePast(dataVisitaDate) : false;
-    if (datePast && !dataVisitaTime.trim()) {
-      toast.error("Para uma data passada, informe também a hora da visita");
-      return;
-    }
+    // Status é calculado pela data (Etapa 3.1); hora não é mais necessária.
 
-    const dataVisitaIso = hasDate ? dateTimeToIso(dataVisitaDate, dataVisitaTime) : null;
-    const computedIsPast = dataVisitaIso ? new Date(dataVisitaIso).getTime() < Date.now() : false;
+    const dataVisitaIso = hasDate ? dateTimeToIso(dataVisitaDate, "") : null;
+    const computedIsPast = hasDate ? isDatePast(dataVisitaDate) : false;
 
     // Mantém validações apenas quando o usuário marcou como "passada"
     // (mas a classificação final será baseada na data)
@@ -265,12 +290,14 @@ const NovaVisita = () => {
       setSaving(true);
 
       const payload = {
+        id: crypto.randomUUID(),
         group_id: activeGroupId,
         membro_visitado_id: membroVisitadoId,
         motivo: motivo.trim(),
         membros_presentes: membrosPresentesIds,
         observacoes: observacoes.trim() || null,
-        // classificação baseada na data (hoje) — se sem data, futura
+        // Etapa 3.1: concluída se o usuário marcou como "passada".
+        concluida_em: tipoVisita === "passada" ? (dataVisitaIso ?? new Date().toISOString()) : null,
         is_past: computedIsPast,
         data_visita: dataVisitaIso,
       };
@@ -296,6 +323,7 @@ const NovaVisita = () => {
         if (error) throw error;
         toast.success("Visita registrada com sucesso");
         visitaIdToLink = data?.id ?? null;
+        await deleteOfflineDraft(user.id, activeGroupId, "visit");
       }
 
       // Se esta visita veio de uma visita agendada na Agenda, vincula o evento ao registro.
@@ -310,7 +338,14 @@ const NovaVisita = () => {
       navigate("/visitas");
     } catch (error) {
       console.error("Erro ao salvar visita:", error);
-      toast.error("Erro ao salvar visita");
+      if (!editingId && user?.id && activeGroupId && (status !== "online" || !navigator.onLine)) {
+        const visitId = crypto.randomUUID();
+        await enqueueOfflineMutation({ key: `${user.id}:${visitId}`, userId: user.id, groupId: activeGroupId, createdAt: new Date().toISOString(), steps: [{ table: "visitas", rows: [{ id: visitId, group_id: activeGroupId, membro_visitado_id: membroVisitadoId, motivo: motivo.trim(), membros_presentes: membrosPresentesIds, observacoes: observacoes.trim() || null, concluida_em: tipoVisita === "passada" ? (dataVisitaIso ?? new Date().toISOString()) : null, is_past: computedIsPast, data_visita: dataVisitaIso }] }] });
+        await deleteOfflineDraft(user.id, activeGroupId, "visit");
+        setQueued(true);
+        toast.info("Visita salva no dispositivo e aguardando publicação.");
+        navigate("/visitas");
+      } else toast.error("Erro ao salvar visita. O rascunho foi mantido neste dispositivo.");
     } finally {
       setSaving(false);
     }
@@ -324,6 +359,7 @@ const NovaVisita = () => {
   return (
     <div className="w-full min-h-full flex justify-start bg-background">
       <div className={cn("w-full px-3 py-3 md:px-6 md:py-6", isMobile && "h-full overflow-y-auto pb-28 scrollbar-none")}>
+        <OfflineFormStatus saved={draftSaved} queued={queued} />
         {/* No mobile, o header (voltar+título) vem da barra superior do layout */}
         {!isMobile && (
           <div className="flex items-center gap-4 mb-6">
@@ -408,32 +444,16 @@ const NovaVisita = () => {
 
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label className="text-xs md:text-sm">Data e hora</Label>
-                    <div className="flex items-center gap-2">
-                      <div className="flex items-center gap-2 flex-1">
-                        <Input
-                          type="date"
-                          className={inputClass}
-                          value={dataVisitaDate}
-                          onChange={(e) => setDataVisitaDate(e.target.value)}
-                        />
-                        <Input
-                          type="time"
-                          className={inputClass}
-                          value={dataVisitaTime}
-                          onChange={(e) => setDataVisitaTime(e.target.value)}
-                        />
-                      </div>
-                    </div>
-                    {dataVisitaDate && isDatePast(dataVisitaDate) ? (
-                      <p className="text-[10px] md:text-xs text-muted-foreground">
-                        Para datas passadas, a hora é obrigatória.
-                      </p>
-                    ) : (
-                      <p className="text-[10px] md:text-xs text-muted-foreground">
-                        A hora é opcional para datas futuras.
-                      </p>
-                    )}
+                    <MeetingDateInput
+                      id="data-visita"
+                      label="Data da visita"
+                      value={dataVisitaDate}
+                      onChange={setDataVisitaDate}
+                      required={tipoVisita === "passada"}
+                    />
+                    <p className="text-[10px] md:text-xs text-muted-foreground">
+                      A hora não é registrada; o status é calculado pela data.
+                    </p>
                   </div>
 
                   <div className="space-y-1.5">

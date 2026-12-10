@@ -6,6 +6,9 @@ import { ThemeProvider } from "next-themes";
 import { AppRoutes } from "@/routes/AppRoutes";
 import { useThemeColorMeta } from "@/hooks/useThemeColorMeta";
 import { ActiveGroupProvider } from "@/hooks/useActiveGroup";
+import { OfflineProvider } from "@/hooks/useOfflineMode";
+import { OfflineSynchronizer } from "@/components/OfflineSynchronizer";
+import { PwaInstallPrompt } from "@/components/PwaInstallPrompt";
 
 const queryClient = new QueryClient();
 
@@ -17,11 +20,15 @@ const App = () => {
       <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
         <Toaster />
         <Sonner />
-        <BrowserRouter>
-          <ActiveGroupProvider>
-            <AppRoutes />
-          </ActiveGroupProvider>
-        </BrowserRouter>
+        <OfflineProvider>
+          <BrowserRouter>
+            <ActiveGroupProvider>
+              <OfflineSynchronizer />
+              <PwaInstallPrompt />
+              <AppRoutes />
+            </ActiveGroupProvider>
+          </BrowserRouter>
+        </OfflineProvider>
       </ThemeProvider>
     </QueryClientProvider>
   );

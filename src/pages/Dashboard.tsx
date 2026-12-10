@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
 import { DesktopDashboard } from "@/pages/dashboard/DesktopDashboard";
 import { MobileDashboard } from "@/pages/dashboard/MobileDashboard";
 import { useDashboardData } from "@/hooks/dashboard/useDashboardData";
@@ -27,6 +28,7 @@ const Dashboard = () => {
     topPeriod,
     setTopPeriod,
     deletarNota,
+    isLoading,
   } = useDashboardData();
 
   const sharedProps = {
@@ -40,6 +42,16 @@ const Dashboard = () => {
     topPeriod,
     onTopPeriodChange: setTopPeriod,
   };
+
+  if (isLoading) {
+    return (
+      <div className="grid gap-3 p-3 md:grid-cols-2 xl:grid-cols-3">
+        {[1, 2, 3, 4, 5, 6].map((i) => (
+          <Skeleton key={i} className="h-40 w-full rounded-3xl" />
+        ))}
+      </div>
+    );
+  }
 
   if (useCompactDashboard) return <MobileDashboard {...sharedProps} />;
   return <DesktopDashboard {...sharedProps} />;

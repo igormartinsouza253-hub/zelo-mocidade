@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,7 +23,12 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { MobileActionBar } from "@/components/mobile/MobileActionBar";
+import { useDeleteReuniao } from "@/hooks/useDeleteReuniao";
 import { cn } from "@/lib/utils";
+import { calcularTotalRecitativos } from "@/lib/reuniao";
+import { pluralS, pluralizar } from "@/lib/plural";
+
+const ENABLE_MEETING_SUMMARY_SLIDES = false;
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { useIsMobile } from "@/hooks/use-mobile";
 interface Membro {
@@ -60,6 +65,12 @@ interface ChartData {
   color: string;
 }
 
+interface BarChartData {
+  faixa: string;
+  total: number;
+  presentes: number;
+}
+
 const FAIXA_COLORS: Record<string, string> = {
   "Crianças": "hsl(var(--faixa-criancas))",
   "Meninos": "hsl(var(--faixa-meninos))",
@@ -76,11 +87,12 @@ const VisualizarReuniao = () => {
   const navigate = useNavigate();
   const { id } = useParams();
   const { activeGroupId } = useActiveGroup();
+  const { deleteReuniao } = useDeleteReuniao(() => navigate("/reunioes"));
   const isMobile = useIsMobile();
   const [reuniao, setReuniao] = useState<ReuniaoData | null>(null);
   const [membrosPresentes, setMembrosPresentes] = useState<Membro[]>([]);
   const [chartData, setChartData] = useState<ChartData[]>([]);
-  const [barChartData, setBarChartData] = useState<any[]>([]);
+  const [barChartData, setBarChartData] = useState<BarChartData[]>([]);
   const [createdByName, setCreatedByName] = useState<string | null>(null);
   const [carouselApi, setCarouselApi] = useState<CarouselApi | null>(null);
   const [selectedSlide, setSelectedSlide] = useState(0);
@@ -90,12 +102,6 @@ const VisualizarReuniao = () => {
   // Filtros e ordenação
   const [selectedFaixas, setSelectedFaixas] = useState<string[]>([]);
   const [sortAlphabetically, setSortAlphabetically] = useState(false);
-
-  useEffect(() => {
-    if (id && activeGroupId) {
-      loadReuniao();
-    }
-  }, [activeGroupId, id]);
 
   useEffect(() => {
     if (!carouselApi) return;
@@ -108,8 +114,8 @@ const VisualizarReuniao = () => {
     };
   }, [carouselApi]);
 
-  const loadReuniao = async () => {
-    if (!activeGroupId) return;
+  const loadReuniao = useCallback(async () => {
+    if (!activeGroupId || !id) return;
 
     try {
       const { data: reuniaoData, error: reuniaoError } = await supabase
@@ -162,7 +168,7 @@ const VisualizarReuniao = () => {
       // tenta usar snapshot primeiro; se faltar (dados antigos), faz fallback no cadastro atual
       let membrosList: Membro[] = (presencas || [])
         .filter((p) => Boolean(p.membro_id))
-        .map((p: any) => ({
+        .map((p) => ({
           id: p.membro_id,
           nome: p.membro_nome || "(sem nome)",
           faixa_etaria: p.membro_faixa_etaria || "",
@@ -256,21 +262,21 @@ const VisualizarReuniao = () => {
       console.error("Erro ao carregar reunião:", error);
       navigate("/reunioes");
     }
-  };
+  }, [activeGroupId, id, navigate]);
+
+  useEffect(() => {
+    void loadReuniao();
+  }, [loadReuniao]);
 
   const getTotalParticipantes = () => {
     return membrosPresentes.length + (reuniao?.numero_visitas || 0);
   };
 
-  // Nova lógica: se recitativos_individuais for 0, total = total participantes
+  // Etapa 3.2: fórmula única (src/lib/reuniao.ts).
   const getTotalRecitativos = () => {
     const totalParticipantes = membrosPresentes.length + (reuniao?.numero_visitas || 0);
     const recitativosIndividuais = reuniao?.recitativos_individuais || 0;
-    
-    if (recitativosIndividuais === 0) {
-      return totalParticipantes;
-    }
-    return totalParticipantes + recitativosIndividuais;
+    return calcularTotalRecitativos(totalParticipantes, recitativosIndividuais);
   };
 
   const toggleFaixa = (faixa: string) => {
@@ -597,14 +603,14 @@ const VisualizarReuniao = () => {
                       </div>
                     </CarouselItem>
 
-                    {false && (
+                    {ENABLE_MEETING_SUMMARY_SLIDES && (
                     <CarouselItem className="flex h-full pl-0">
                       <div className="grid h-full w-full grid-cols-2 gap-3 overflow-hidden rounded-[1.25rem] bg-background/45 p-3">
                         <div className="rounded-2xl bg-primary px-4 py-3 text-primary-foreground">
                           <p className="text-xs font-bold uppercase tracking-[0.14em] opacity-80">Total de recitativos</p>
                           <p className="mt-2 text-6xl font-black leading-none tabular-nums">{getTotalRecitativos()}</p>
                           <p className="mt-3 text-sm font-semibold opacity-85">
-                            {reuniao.recitativos_individuais || 0} individuais · {reuniao.numero_visitas || 0} visitas
+                            {reuniao.recitativos_individuais || 0} {pluralizar(reuniao.recitativos_individuais || 0, "individual", "individuais")} · {reuniao.numero_visitas || 0} {pluralS(reuniao.numero_visitas || 0, "visita")}
                           </p>
                         </div>
                         <div className="space-y-2">
@@ -690,13 +696,7 @@ const VisualizarReuniao = () => {
             <AlertDialogFooter>
               <AlertDialogCancel>Cancelar</AlertDialogCancel>
               <AlertDialogAction
-                onClick={async () => {
-                  if (!id) return;
-                  await supabase.from("presencas").delete().eq("reuniao_id", id);
-                  const { error } = await supabase.from("reunioes").delete().eq("id", id);
-                  if (error) throw error;
-                  navigate("/reunioes");
-                }}
+                onClick={() => void deleteReuniao(id, activeGroupId)}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
                 Excluir
@@ -956,7 +956,7 @@ const VisualizarReuniao = () => {
                     </div>
                   </CarouselItem>
 
-                  {false && (
+                  {ENABLE_MEETING_SUMMARY_SLIDES && (
                   <CarouselItem className="flex">
                     <div className="h-[320px] w-full overflow-y-auto rounded-[1.25rem] bg-background/45 p-2.5 scrollbar-none">
                       <h3 className="text-xs font-bold uppercase tracking-[0.12em] text-muted-foreground">Resumo</h3>
@@ -1158,13 +1158,7 @@ const VisualizarReuniao = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={async () => {
-                if (!id) return;
-                await supabase.from("presencas").delete().eq("reuniao_id", id);
-                const { error } = await supabase.from("reunioes").delete().eq("id", id);
-                if (error) throw error;
-                navigate("/reunioes");
-              }}
+              onClick={() => void deleteReuniao(id, activeGroupId)}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Excluir

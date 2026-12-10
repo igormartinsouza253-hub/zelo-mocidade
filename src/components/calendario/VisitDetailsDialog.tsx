@@ -53,7 +53,7 @@ export function VisitDetailsDialog({ open, onOpenChange, data, onOpenVisita, onE
                   <span className="font-medium text-foreground">{data.membroNome}</span>
                 </span>
                 <span className="block">
-                  {format(data.quando, "dd/MM/yyyy HH:mm", { locale: ptBR })}
+                  {data.quando.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
                 </span>
               </DialogPrimitive.Description>
             </div>

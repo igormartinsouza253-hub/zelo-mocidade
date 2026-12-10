@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,6 +35,7 @@ import { MobileActionBar } from "@/components/mobile/MobileActionBar";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DesktopMemberForm, MEMBER_NOTES_LIMIT } from "@/components/members/DesktopMemberForm";
+import { resolveMemberPhotoUrl } from "@/lib/storagePhotos";
 
 interface Cargo {
   id: string;
@@ -187,12 +188,6 @@ const DetalhesMembro = () => {
   }, [setConfig]);
 
   useEffect(() => {
-    loadMembro();
-    loadCargos();
-    loadPresencas();
-  }, [id, activeGroupId]);
-
-  useEffect(() => {
     if (!showDateDialog) return;
     const digits = birthInput.replace(/\D/g, "");
     setDateDraft({
@@ -202,7 +197,7 @@ const DetalhesMembro = () => {
     });
   }, [birthInput, showDateDialog]);
 
-  const loadCargos = async () => {
+  const loadCargos = useCallback(async () => {
     if (!activeGroupId) {
       setCargosDisponiveis([]);
       setCargosLoading(false);
@@ -224,9 +219,9 @@ const DetalhesMembro = () => {
     } finally {
       setCargosLoading(false);
     }
-  };
+  }, [activeGroupId]);
 
-  const loadMembro = async () => {
+  const loadMembro = useCallback(async () => {
     if (!activeGroupId) return;
 
     try {
@@ -257,9 +252,9 @@ const DetalhesMembro = () => {
       toast.error("Erro ao carregar dados do membro");
       navigate("/membros");
     }
-  };
+  }, [activeGroupId, id, navigate]);
 
-  const loadPresencas = async () => {
+  const loadPresencas = useCallback(async () => {
     if (!activeGroupId) {
       setTotalPresencas(0);
       return;
@@ -277,7 +272,13 @@ const DetalhesMembro = () => {
     } catch (error) {
       console.error("Erro ao carregar presenças:", error);
     }
-  };
+  }, [activeGroupId, id]);
+
+  useEffect(() => {
+    void loadMembro();
+    void loadCargos();
+    void loadPresencas();
+  }, [loadCargos, loadMembro, loadPresencas]);
 
   const processPhotoFile = (file: File) => {
     if (!file) return;
@@ -538,8 +539,11 @@ const DetalhesMembro = () => {
         onPhotoFile={processPhotoFile}
         onEditCrop={() => {
           if (formData.foto_url) {
-            setTempImageSrc(formData.foto_url);
-            setShowCropDialog(true);
+            void resolveMemberPhotoUrl(formData.foto_url).then((url) => {
+              if (!url) return;
+              setTempImageSrc(url);
+              setShowCropDialog(true);
+            });
           }
         }}
         onCancel={() => navigate(-1)}
@@ -604,8 +608,11 @@ const DetalhesMembro = () => {
                       className="h-11 rounded-2xl"
                       onClick={() => {
                         if (formData.foto_url) {
-                          setTempImageSrc(formData.foto_url);
-                          setShowCropDialog(true);
+                          void resolveMemberPhotoUrl(formData.foto_url).then((url) => {
+                            if (!url) return;
+                            setTempImageSrc(url);
+                            setShowCropDialog(true);
+                          });
                         }
                       }}
                       disabled={uploadingPhoto || !formData.foto_url}

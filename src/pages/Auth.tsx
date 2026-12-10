@@ -151,13 +151,13 @@ async function getPostAuthDestination(userId: string) {
   const pendingInvite = getPendingInviteDestination();
   if (pendingInvite) return pendingInvite;
 
-  const { data, error } = await supabase.rpc("get_my_group_context" as any);
+  const { data, error } = await supabase.rpc("get_my_group_context");
   if (error) {
     console.warn("[Auth] Não foi possível checar grupos do usuário:", error);
     return "/grupo";
   }
 
-  return Array.isArray(data) && data.some((group: any) => group?.group_id) ? "/" : "/grupo";
+  return data.some((group) => Boolean(group.group_id)) ? "/" : "/grupo";
 }
 
 async function isUsernameAvailable(username: string) {
@@ -167,7 +167,9 @@ async function isUsernameAvailable(username: string) {
 
   if (data?.email) return false;
 
-  const status = (error as any)?.context?.status;
+  const status = error && "context" in error
+    ? (error.context as { status?: number } | undefined)?.status
+    : undefined;
   if (error && status !== 404) {
     console.warn("[Auth] Não foi possível verificar username antes do cadastro:", error);
   }
@@ -402,7 +404,7 @@ const Auth = () => {
       return;
     }
 
-    const identities = (signUpData.user as any)?.identities;
+    const identities = signUpData.user?.identities;
     if (Array.isArray(identities) && identities.length === 0) {
       setMode("login");
       setIdentifier(email.trim());
@@ -528,11 +530,11 @@ const Auth = () => {
       <Card className="w-full max-w-md">
         <CardHeader className="space-y-1">
           <CardTitle className="text-center text-2xl font-bold">{title}</CardTitle>
-          <CardDescription className="text-center">{description}</CardDescription>
+          <CardDescription className="text-pretty text-center">{description}</CardDescription>
         </CardHeader>
         <CardContent>
           {emailConfirmationNotice && (
-            <div className="mb-4 rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <div className="mb-4 text-pretty rounded-lg border border-amber-300/70 bg-amber-50 px-3 py-2 text-sm text-amber-900">
               {emailConfirmationNotice}
             </div>
           )}
@@ -626,7 +628,7 @@ const Auth = () => {
                     disabled={isLoading}
                     required
                   />
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-pretty text-xs text-muted-foreground">
                     Pode digitar com espaços; o app ajusta para o formato aceito.
                   </p>
                   {fieldErrors.username && <p className="text-sm text-destructive">{fieldErrors.username}</p>}
@@ -698,7 +700,7 @@ const Auth = () => {
                   </button>
                 </div>
                 {isSignup && (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-pretty text-xs text-muted-foreground">
                     Mínimo 8 caracteres, com maiúscula, minúscula e número.
                   </p>
                 )}
@@ -735,7 +737,7 @@ const Auth = () => {
                       {showResetPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-pretty text-xs text-muted-foreground">
                     Mínimo 8 caracteres, com maiúscula, minúscula e número.
                   </p>
                   {fieldErrors.resetPassword && (

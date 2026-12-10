@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import {
   Plus,
@@ -55,6 +55,9 @@ import { cn } from "@/lib/utils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
 
 interface Membro {
   id: string;
@@ -82,6 +85,14 @@ interface Cargo {
   nome: string;
 }
 
+interface ResumoFrequencia {
+  membro_id: string;
+  presencas: number | null;
+  presencas_mes: number | null;
+  presencas_trimestre: number | null;
+  ausencias_consecutivas: number | null;
+}
+
 type SortOption = "nome" | "idade" | "frequencia";
 type SortDirection = "asc" | "desc";
 
@@ -89,8 +100,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   const [membros, setMembros] = useState<Membro[]>([]);
   const [search, setSearch] = useState("");
   const [showInactive, setShowInactive] = useState(() => {
-    const saved = localStorage.getItem("membros_show_inactive");
-    return saved ? saved === "true" : false;
+    return false;
   });
   const [sortBy, setSortBy] = useState<SortOption>(() => {
     return (localStorage.getItem("membros_sort") as SortOption) || "nome";
@@ -100,12 +110,10 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   });
   const [cargosDisponiveis, setCargosDisponiveis] = useState<Cargo[]>([]);
   const [selectedCargos, setSelectedCargos] = useState<string[]>(() => {
-    const saved = localStorage.getItem("membros_filters_cargos");
-    return saved ? JSON.parse(saved) : [];
+    return [];
   });
   const [selectedFaixas, setSelectedFaixas] = useState<string[]>(() => {
-    const saved = localStorage.getItem("membros_filters_faixas");
-    return saved ? JSON.parse(saved) : [];
+    return [];
   });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -120,17 +128,22 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   const longPressTimeoutRef = useRef<number | null>(null);
   const longPressTriggeredRef = useRef(false);
   const navigate = useNavigate();
-  const isMobile = __forceMobile ? true : __forceDesktop ? false : useIsMobile();
-  const faixasEtarias = ["Crianças", "Meninos", "Meninas", "Moços", "Moças"];
+  const detectedMobile = useIsMobile();
+  const isMobile = __forceMobile ? true : __forceDesktop ? false : detectedMobile;
+  const faixasEtarias = useMemo(() => ["Crianças", "Meninos", "Meninas", "Moços", "Moças"], []);
   const { setConfig } = usePageHeader();
   const { activeGroupId, isAdmin } = useActiveGroup();
+  const membrosQuery = useMembrosQuery(activeGroupId);
+  const filteredMemberCount = useMemo(() => membros.filter((membro) => {
+    if (!showInactive && membro.ativo === false) return false;
+    const term = search.toLowerCase().trim();
+    const matchesSearch = !term || membro.nome.toLowerCase().includes(term) || (membro.telefone ?? "").toLowerCase().includes(term) || (membro.faixa_etaria ?? "").toLowerCase().includes(term) || (membro.cargos ?? []).some((cargo) => cargo.toLowerCase().includes(term));
+    const matchesCargo = selectedCargos.length === 0 || selectedCargos.some((cargo) => membro.cargos?.includes(cargo));
+    const matchesFaixa = selectedFaixas.length === 0 || selectedFaixas.includes(membro.faixa_etaria);
+    return matchesSearch && matchesCargo && matchesFaixa;
+  }).length, [membros, search, selectedCargos, selectedFaixas, showInactive]);
 
   const hasSelected = selectedIds.length > 0;
-
-  useEffect(() => {
-    loadMembros();
-    loadCargos();
-  }, [activeGroupId]);
 
   useEffect(() => {
     localStorage.setItem("membros_sort", sortBy);
@@ -141,16 +154,10 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   }, [sortDirection]);
 
   useEffect(() => {
-    localStorage.setItem("membros_show_inactive", String(showInactive));
-  }, [showInactive]);
-
-  useEffect(() => {
-    localStorage.setItem("membros_filters_cargos", JSON.stringify(selectedCargos));
-  }, [selectedCargos]);
-
-  useEffect(() => {
-    localStorage.setItem("membros_filters_faixas", JSON.stringify(selectedFaixas));
-  }, [selectedFaixas]);
+    localStorage.removeItem("membros_show_inactive");
+    localStorage.removeItem("membros_filters_cargos");
+    localStorage.removeItem("membros_filters_faixas");
+  }, []);
 
   useEffect(() => {
     if (isMobile) return;
@@ -182,7 +189,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
 
   useEffect(() => {
     setConfig({
-      title: `Membros · ${membros.length}`,
+      title: `Membros · ${filteredMemberCount}`,
       icon: Users,
       breadcrumbs: [
         { label: "Início", href: "/" },
@@ -497,11 +504,13 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
     selectionMode,
     selectedIds,
     deleting,
-    membros.length,
+    filteredMemberCount,
     selectedMembro,
+    faixasEtarias,
+    showInactive,
   ]);
 
-  const loadCargos = async () => {
+  const loadCargos = useCallback(async () => {
     if (!activeGroupId) {
       setCargosDisponiveis([]);
       return;
@@ -518,112 +527,180 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
     } catch (error) {
       console.error("Erro ao carregar cargos:", error);
     }
-  };
+  }, [activeGroupId]);
 
-  const loadMembros = async () => {
+  const queryClient = useQueryClient();
+
+  // Etapa 6.1: sincroniza o estado local com o cache compartilhado (React Query).
+  useEffect(() => {
     if (!activeGroupId) {
       setMembros([]);
       setLoadingMembros(false);
       return;
     }
 
-    try {
+    if (membrosQuery.isLoading) {
       setLoadingMembros(true);
-      const { data: membrosData, error: membrosError } = await supabase
-        .from("membros")
-        .select("*")
-        .eq("group_id", activeGroupId);
-      if (membrosError) throw membrosError;
+      return;
+    }
 
-      const umMesAtras = new Date();
-      umMesAtras.setDate(umMesAtras.getDate() - 30);
-      const desde = umMesAtras.toISOString().split("T")[0];
-      const tresMesesAtras = new Date();
-      tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3);
-      const desdeTrimestre = tresMesesAtras.toISOString().split("T")[0];
+    if (membrosQuery.error) {
+      console.error("Erro ao carregar membros:", membrosQuery.error);
+      toast.error("Erro ao carregar membros");
+      setLoadingMembros(false);
+      return;
+    }
 
-      const [{ count: reunioesMes }, { data: ultimasReunioes }] = await Promise.all([
-        supabase
-          .from("reunioes")
-          .select("*", { count: "exact", head: true })
-          .eq("group_id", activeGroupId)
-          .gte("data", desde),
-        supabase
-          .from("reunioes")
-          .select("id, data")
-          .eq("group_id", activeGroupId)
-          .order("data", { ascending: false })
-          .limit(4),
-      ]);
+    const membrosData = membrosQuery.data ?? [];
+    let cancelled = false;
 
-      const membrosComPresencas = await Promise.all(
-        (membrosData || []).map(async (membro) => {
-          const [{ count }, { count: presencasMes }, { count: presencasTrimestre }] = await Promise.all([
-            supabase
-              .from("presencas")
-              .select("*", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id),
-            supabase
-              .from("presencas")
-              .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id)
-              .gte("reunioes.data", desde),
-            supabase
-              .from("presencas")
-              .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
-              .eq("group_id", activeGroupId)
-              .eq("membro_id", membro.id)
-              .gte("reunioes.data", desdeTrimestre),
-          ]);
+    const enrich = async () => {
+      try {
+        setLoadingMembros(true);
 
-          let ausenciasConsecutivas = 0;
-          if (ultimasReunioes) {
-            for (const reuniao of ultimasReunioes) {
-              const { count: presencaNaReuniao } = await supabase
+        const umMesAtras = new Date();
+        umMesAtras.setDate(umMesAtras.getDate() - 30);
+        const desde = umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+        const tresMesesAtras = new Date();
+        tresMesesAtras.setMonth(tresMesesAtras.getMonth() - 3);
+        const desdeTrimestre = tresMesesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+
+        const [{ count: reunioesMes }, { data: ultimasReunioes }] = await Promise.all([
+          supabase
+            .from("reunioes")
+            .select("*", { count: "exact", head: true })
+            .eq("group_id", activeGroupId)
+            .gte("data", desde),
+          supabase
+            .from("reunioes")
+            .select("id, data")
+            .eq("group_id", activeGroupId)
+            .order("data", { ascending: false })
+            .limit(4),
+        ]);
+
+        const { data: resumoData, error: resumoError } = await supabase.rpc(
+          "membros_frequencia_resumo" as any,
+          { p_group_id: activeGroupId } as any,
+        );
+
+        if (cancelled) return;
+
+        if (!resumoError && resumoData) {
+          const resumoPorMembro = new Map<string, ResumoFrequencia>();
+          for (const linha of resumoData as ResumoFrequencia[]) {
+            resumoPorMembro.set(linha.membro_id, linha);
+          }
+
+          setMembros(
+            (membrosData || []).map((membro: any) => {
+              const resumo = resumoPorMembro.get(membro.id);
+              const presencasMes = Number(resumo?.presencas_mes ?? 0);
+
+              return {
+                ...membro,
+                presencas: Number(resumo?.presencas ?? 0),
+                taxaMensalPorcentagem: reunioesMes ? Math.round((presencasMes / reunioesMes) * 100) : 0,
+                presencasTrimestre: Number(resumo?.presencas_trimestre ?? 0),
+                alertaAusencias: Number(resumo?.ausencias_consecutivas ?? 0) > 3,
+              };
+            }),
+          );
+          return;
+        }
+
+        if (resumoError) {
+          console.warn("Resumo de frequência indisponível, usando consultas individuais:", resumoError.message);
+        }
+
+        const membrosComPresencas = await Promise.all(
+          (membrosData || []).map(async (membro: any) => {
+            const [{ count }, { count: presencasMes }, { count: presencasTrimestre }] = await Promise.all([
+              supabase
                 .from("presencas")
                 .select("*", { count: "exact", head: true })
                 .eq("group_id", activeGroupId)
+                .eq("membro_id", membro.id),
+              supabase
+                .from("presencas")
+                .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
+                .eq("group_id", activeGroupId)
                 .eq("membro_id", membro.id)
-                .eq("reuniao_id", reuniao.id);
+                .gte("reunioes.data", desde),
+              supabase
+                .from("presencas")
+                .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
+                .eq("group_id", activeGroupId)
+                .eq("membro_id", membro.id)
+                .gte("reunioes.data", desdeTrimestre),
+            ]);
 
-              if ((presencaNaReuniao || 0) === 0) {
-                ausenciasConsecutivas++;
-              } else {
-                break;
+            let ausenciasConsecutivas = 0;
+            if (ultimasReunioes) {
+              for (const reuniao of ultimasReunioes) {
+                const { count: presencaNaReuniao } = await supabase
+                  .from("presencas")
+                  .select("*", { count: "exact", head: true })
+                  .eq("group_id", activeGroupId)
+                  .eq("membro_id", membro.id)
+                  .eq("reuniao_id", reuniao.id);
+
+                if ((presencaNaReuniao || 0) === 0) {
+                  ausenciasConsecutivas++;
+                } else {
+                  break;
+                }
               }
             }
-          }
 
-          return {
-            ...membro,
-            presencas: count || 0,
-            taxaMensalPorcentagem: reunioesMes ? Math.round(((presencasMes || 0) / reunioesMes) * 100) : 0,
-            presencasTrimestre: presencasTrimestre || 0,
-            alertaAusencias: ausenciasConsecutivas > 3,
-          };
-        }),
-      );
+            return {
+              ...membro,
+              presencas: count || 0,
+              taxaMensalPorcentagem: reunioesMes ? Math.round(((presencasMes || 0) / reunioesMes) * 100) : 0,
+              presencasTrimestre: presencasTrimestre || 0,
+              alertaAusencias: ausenciasConsecutivas > 3,
+            };
+          }),
+        );
 
-      setMembros(membrosComPresencas);
-    } catch (error) {
-      console.error("Erro ao carregar membros:", error);
-    } finally {
-      setLoadingMembros(false);
-    }
-  };
+        if (cancelled) return;
+        setMembros(membrosComPresencas);
+      } catch (error) {
+        console.error("Erro ao carregar membros:", error);
+        if (!cancelled) toast.error("Erro ao carregar membros");
+      } finally {
+        if (!cancelled) setLoadingMembros(false);
+      }
+    };
+
+    void enrich();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeGroupId, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error]);
+
+  // Mantém loadMembros como gatilho de invalidação do cache.
+  const loadMembros = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }, [activeGroupId, queryClient]);
+
+  useEffect(() => {
+    void loadCargos();
+  }, [loadCargos]);
+
 
   const calcularIdade = (dataNascimento: string | null) => {
     if (!dataNascimento) return null;
+    const normalized = dataNascimento.includes("T") ? dataNascimento.split("T")[0] : dataNascimento;
+    const [year, month, day] = normalized.split("-").map(Number);
+    if (!year || !month || !day) return null;
     const hoje = new Date();
-    const nascimento = new Date(dataNascimento);
-    let idade = hoje.getFullYear() - nascimento.getFullYear();
-    const mes = hoje.getMonth() - nascimento.getMonth();
-    if (mes < 0 || (mes === 0 && hoje.getDate() < nascimento.getDate())) {
+    let idade = hoje.getFullYear() - year;
+    const mes = hoje.getMonth() + 1 - month;
+    if (mes < 0 || (mes === 0 && hoje.getDate() < day)) {
       idade--;
     }
-    return idade;
+    return idade >= 0 && idade <= 120 ? idade : null;
   };
 
   const formatPhoneBR = (telefone?: string | null) => {
@@ -720,23 +797,33 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
     }
   };
 
-  const filteredMembros = sortMembros(
-    membros.filter((membro) => {
-      if (!showInactive && membro.ativo === false) return false;
+  const filteredMembros = useMemo(
+    () =>
+      sortMembros(
+        membros.filter((membro) => {
+          if (!showInactive && membro.ativo === false) return false;
 
-      const termo = search.toLowerCase().trim();
-      const matchesSearch =
-        !termo ||
-        membro.nome.toLowerCase().includes(termo) ||
-        (membro.telefone ?? "").toLowerCase().includes(termo) ||
-        (membro.faixa_etaria ?? "").toLowerCase().includes(termo) ||
-        (membro.cargos ?? []).some((cargo) => cargo.toLowerCase().includes(termo));
-      const matchesCargo =
-        selectedCargos.length === 0 || selectedCargos.some((cargo) => membro.cargos?.includes(cargo));
-      const matchesFaixa = selectedFaixas.length === 0 || selectedFaixas.includes(membro.faixa_etaria);
-      return matchesSearch && matchesCargo && matchesFaixa;
-    }),
+          const termo = search.toLowerCase().trim();
+          const matchesSearch =
+            !termo ||
+            membro.nome.toLowerCase().includes(termo) ||
+            (membro.telefone ?? "").toLowerCase().includes(termo) ||
+            (membro.faixa_etaria ?? "").toLowerCase().includes(termo) ||
+            (membro.cargos ?? []).some((cargo) => cargo.toLowerCase().includes(termo));
+          const matchesCargo =
+            selectedCargos.length === 0 || selectedCargos.some((cargo) => membro.cargos?.includes(cargo));
+          const matchesFaixa = selectedFaixas.length === 0 || selectedFaixas.includes(membro.faixa_etaria);
+          return matchesSearch && matchesCargo && matchesFaixa;
+        }),
+      ),
+    [membros, search, showInactive, selectedCargos, selectedFaixas, sortBy, sortDirection],
   );
+
+  const activeMobileFilters = [
+    ...selectedCargos.map((cargo) => ({ label: cargo, remove: () => removeCargo(cargo) })),
+    ...selectedFaixas.map((faixa) => ({ label: faixa, remove: () => removeFaixa(faixa) })),
+    ...(showInactive ? [{ label: "Inativos", remove: () => setShowInactive(false) }] : []),
+  ];
 
   const allSelected =
     filteredMembros.length > 0 && filteredMembros.every((m) => selectedIds.includes(m.id));
@@ -877,6 +964,19 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
   return (
     <div className="h-full w-full bg-background overflow-hidden">
       <div className="flex flex-col h-full px-3 py-3 md:px-4 md:py-4 gap-0">
+        {isMobile && activeMobileFilters.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5" aria-label="Filtros selecionados">
+            {activeMobileFilters.map((filter) => (
+              <Badge key={filter.label} variant="secondary" className="gap-1 rounded-full px-2.5 py-1 text-xs">
+                {filter.label}
+                <button type="button" aria-label={`Remover filtro ${filter.label}`} onClick={filter.remove}>
+                  <X className="h-3 w-3" />
+                </button>
+              </Badge>
+            ))}
+            <button type="button" className="px-1 text-xs text-muted-foreground underline" onClick={() => { clearFilters(); setShowInactive(false); }}>Limpar</button>
+          </div>
+        )}
         {/* Chips de filtros (Desktop): mantém visível sem duplicar botões */}
         {!isMobile && (selectedCargos.length > 0 || selectedFaixas.length > 0 || showInactive) && (
           <div className="mb-3 flex flex-wrap gap-2">
@@ -943,7 +1043,6 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
             >
               {Array.from({ length: 6 }).map((_, idx) => (
                 <Skeleton
-                  // eslint-disable-next-line react/no-array-index-key
                   key={idx}
                   className={cn(
                     "h-12 md:h-14",
@@ -1110,11 +1209,11 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
             <div className="md:pt-1 h-full overflow-hidden">
               <div
                 className={cn(
-                    "h-full space-y-3 overflow-y-auto animate-fade-in md:pb-4 md:pr-2",
-                    isMobile && "mx-auto w-full max-w-[22rem]",
+                    "h-full overflow-y-auto animate-fade-in md:pb-4 md:pr-2",
+                    isMobile && "mx-auto w-full max-w-[22rem] space-y-3",
                     isMobile
                       ? "scrollbar-none mx-auto w-full max-w-[22rem] pb-[calc(env(safe-area-inset-bottom)+11rem)] pr-0"
-                      : "scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 pb-16",
+                      : "scrollbar-thin scrollbar-track-transparent scrollbar-thumb-muted-foreground/30 w-full grid grid-cols-1 lg:grid-cols-2 gap-3 pb-16",
                 )}
               >
                 {filteredMembros.map((membro) => (
@@ -1241,7 +1340,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
                               <span className="truncate">{getMemberSummaryParts(membro).join(" • ")}</span>
                             </div>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                              <span>Últimos 3 meses:</span>
+                              <span>Presenças em 3 meses:</span>
                               <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                                 {membro.presencasTrimestre ?? 0}
                               </span>
@@ -1253,7 +1352,7 @@ const Membros = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; _
                               {membro.faixa_etaria}
                             </p>
                             <div className="mt-0.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                              <span>Últimos 3 meses:</span>
+                              <span>Presenças em 3 meses:</span>
                               <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold text-primary">
                                 {membro.presencasTrimestre ?? 0}
                               </span>

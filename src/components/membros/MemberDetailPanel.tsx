@@ -93,14 +93,14 @@ export function MemberDetailPanel({ membro, onDeleted, onEdit, onViewHistory }: 
           .from("reunioes")
           .select("*", { count: "exact", head: true })
           .eq("group_id", activeGroupId)
-          .gte("data", umMesAtras.toISOString().split("T")[0]);
+          .gte("data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
         const { count: presencasMes } = await supabase
           .from("presencas")
           .select("reuniao_id, reunioes!inner(data)", { count: "exact", head: true })
           .eq("membro_id", membro.id)
           .eq("group_id", activeGroupId)
-          .gte("reunioes.data", umMesAtras.toISOString().split("T")[0]);
+          .gte("reunioes.data", umMesAtras.toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }));
 
         const taxaMensal = reunioesMes ? ((presencasMes || 0) / reunioesMes) * 100 : 0;
 
@@ -163,14 +163,16 @@ export function MemberDetailPanel({ membro, onDeleted, onEdit, onViewHistory }: 
 
   const calcularIdade = (dataNascimento: string | null) => {
     if (!dataNascimento) return null;
+    const normalized = dataNascimento.includes("T") ? dataNascimento.split("T")[0] : dataNascimento;
+    const [year, month, day] = normalized.split("-").map(Number);
+    if (!year || !month || !day) return null;
     const hoje = new Date();
-    const nascimento = new Date(dataNascimento);
-    let idade = hoje.getFullYear() - nascimento.getFullYear();
-    const mes = hoje.getMonth() - nascimento.getMonth();
-    if (mes < 0 || (mes === 0 && hoje.getDate() < nascimento.getDate())) {
+    let idade = hoje.getFullYear() - year;
+    const mes = hoje.getMonth() + 1 - month;
+    if (mes < 0 || (mes === 0 && hoje.getDate() < day)) {
       idade--;
     }
-    return idade;
+    return idade >= 0 && idade <= 120 ? idade : null;
   };
 
   const parseDataAniversario = (valor: string | null | undefined): Date | null => {
@@ -342,7 +344,7 @@ const getFrequenciaStatus = (percentual: number, contexto: "geral" | "mensal" = 
             </div>
 
             <div className="flex-1 min-w-0">
-              <h2 className="text-xl md:text-2xl font-semibold truncate">{membro.nome}</h2>
+              <h2 className="text-xl md:text-2xl font-semibold line-clamp-2 break-words" title={membro.nome}>{membro.nome}</h2>
               <p className="text-sm text-muted-foreground mt-1">
                 Este membro foi inativado e não exibe mais detalhes.
               </p>
@@ -397,7 +399,7 @@ const getFrequenciaStatus = (percentual: number, contexto: "geral" | "mensal" = 
             </div>
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-xl md:text-2xl font-semibold truncate">{membro.nome}</h2>
+            <h2 className="text-xl md:text-2xl font-semibold line-clamp-2 break-words" title={membro.nome}>{membro.nome}</h2>
             <div className="mt-2.5 md:mt-3 flex flex-wrap gap-1.5 md:gap-2">
               {idade !== null && (
                 <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px] md:px-3 md:py-1 md:text-xs">

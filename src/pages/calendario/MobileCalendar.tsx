@@ -5,7 +5,6 @@ import {
   addMonths,
   endOfMonth,
   endOfWeek,
-  format,
   isSameDay,
   isSameMonth,
   parseISO,
@@ -37,6 +36,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { formatInSaoPaulo as format } from "@/lib/date-utils";
+import { pluralS } from "@/lib/plural";
 import { MobileEventUpsertDialog } from "@/pages/calendario/components/MobileEventUpsertDialog";
 import { MobileEventDetailsDialog, type MobileEventDetails } from "@/pages/calendario/components/MobileEventDetailsDialog";
 
@@ -80,6 +81,7 @@ type VisitaRow = {
   motivo: string | null;
   observacoes: string | null;
   membro_visitado_id: string;
+  concluida_em?: string | null;
   is_past: boolean;
 };
 
@@ -567,7 +569,7 @@ export default function MobileCalendar() {
             .order("data", { ascending: true }),
           supabase
             .from("visitas")
-            .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past")
+            .select("id, data_visita, motivo, observacoes, membro_visitado_id, is_past, concluida_em")
             .eq("group_id", activeGroupId)
             .gte("data_visita", monthRange.start.toISOString())
             .lte("data_visita", monthRange.end.toISOString())
@@ -1101,7 +1103,7 @@ export default function MobileCalendar() {
     }
   };
 
-  const monthLabel = format(monthCursor, "MMMM yyyy", { locale: ptBR });
+  const monthLabel = format(monthCursor, "MMMM 'de' yyyy", { locale: ptBR });
   const weekStartLabel = format(startOfWeek(selectedDay, { locale: ptBR }), "dd MMM", { locale: ptBR });
   const weekEndLabel = format(endOfWeek(selectedDay, { locale: ptBR }), "dd MMM", { locale: ptBR });
   const periodLabel = calendarMode === "week" ? `${weekStartLabel} - ${weekEndLabel}` : monthLabel;
@@ -1281,7 +1283,7 @@ export default function MobileCalendar() {
           <div className="px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Calendário</div>
-              <div className="text-base font-black text-foreground capitalize truncate">{periodLabel}</div>
+              <div className="text-base font-black text-foreground truncate">{periodLabel}</div>
             </div>
 
             <div className="flex items-center gap-1">
@@ -1513,7 +1515,7 @@ export default function MobileCalendar() {
                                     reunião
                                   </Badge>
                                   <span className="text-[10px] text-muted-foreground">
-                                    {pres?.loading ? "Presenças…" : total === null ? "" : `${total} participantes`}
+                                    {pres?.loading ? "Presenças…" : total === null ? "" : `${total} ${pluralS(total ?? 0, "participante")}`}
                                   </span>
                                 </div>
                               </div>

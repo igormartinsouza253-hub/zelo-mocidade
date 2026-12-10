@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { pluralS, pluralizar } from "@/lib/plural";
 import {
   ResizableHandle,
   ResizablePanel,
@@ -50,6 +51,21 @@ import { usePageHeader } from "@/components/layout/PageHeaderContext";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useLongPress } from "@/hooks/useLongPress";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { useMembrosQuery, useReunioesQuery } from "@/hooks/queries/useSharedQueries";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@/lib/queryKeys";
+import { deleteReuniaoById, useDeleteReuniao } from "@/hooks/useDeleteReuniao";
+import { formatarPercentual, percentualFrequencia } from "@/lib/frequencia";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Reuniao {
   id: string;
@@ -60,6 +76,8 @@ interface Reuniao {
   totalRecitativos?: number;
   recitativos_individuais?: number;
   numero_visitas?: number;
+  membros_presentes?: number | null;
+  membros_ativos_no_registro?: number | null;
   quem_atendeu?: string | null;
   palavra_referencia?: string | null;
   oracoes?: Array<{ nome?: string; tipo?: string; membro_id?: string }> | null;
@@ -135,7 +153,11 @@ function MobileMeetingCard({
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          selectionMode ? onToggleSelected(reuniao.id) : onOpen(reuniao.id);
+          if (selectionMode) {
+            onToggleSelected(reuniao.id);
+          } else {
+            onOpen(reuniao.id);
+          }
         }
       }}
       {...longPress}
@@ -150,7 +172,18 @@ function MobileMeetingCard({
             <h3 className="truncate text-sm font-bold text-foreground">{formatDateMobile(reuniao.data)}</h3>
             {!isExpanded ? (
               <>
-                <p className="mt-0.5 text-xs font-medium text-muted-foreground">{totalParticipantes} participantes</p>
+                <p className="mt-0.5 text-xs font-medium text-muted-foreground">
+                  {totalParticipantes} {pluralS(totalParticipantes, "participante")}
+                </p>
+                <p className="mt-0.5 text-[11px] font-semibold text-muted-foreground">
+                  Presença: {reuniao.membros_presentes ?? 0} de {reuniao.membros_ativos_no_registro ?? 0} (
+                  {formatarPercentual(
+                    percentualFrequencia(
+                      reuniao.membros_presentes ?? 0,
+                      reuniao.membros_ativos_no_registro ?? 0,
+                    ),
+                  )})
+                </p>
                 <div className="mt-1 flex items-center gap-1.5 text-[10px] font-semibold text-muted-foreground">
                   <span>Rec:</span>
                   <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-primary/20 bg-primary/10 px-2 py-0.5 text-primary">
@@ -183,17 +216,23 @@ function MobileMeetingCard({
               <div className="rounded-2xl bg-muted/45 p-2">
                 <UsersRound className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{totalParticipantes}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">participantes</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralS(totalParticipantes, "participante")}
+                </p>
               </div>
               <div className="rounded-2xl bg-muted/45 p-2">
                 <UserPlus className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{visitas}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">visitas</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralS(visitas, "visita")}
+                </p>
               </div>
               <div className="rounded-2xl bg-muted/45 p-2">
                 <Mic2 className="mb-1 h-3.5 w-3.5 text-primary" />
                 <p className="text-base font-bold tabular-nums text-foreground">{recitativosIndividuais}</p>
-                <p className="text-[10px] font-medium leading-tight text-muted-foreground">individuais</p>
+                <p className="text-[10px] font-medium leading-tight text-muted-foreground">
+                  {pluralizar(recitativosIndividuais, "individual", "individuais")}
+                </p>
               </div>
             </div>
 
@@ -260,18 +299,24 @@ function MobileMeetingCard({
   );
 }
 
+const MONTH_NAMES = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
 const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; __forceDesktop?: boolean } = {}) => {
-  const AGE_GROUP_COLORS: Record<string, string> = {
+  const AGE_GROUP_COLORS = useMemo<Record<string, string>>(() => ({
     "Crianças": resolveHslFromCssVar("--faixa-criancas", "51 100% 50%"),
     "Meninos": resolveHslFromCssVar("--faixa-meninos", "138 62% 38%"),
     "Meninas": resolveHslFromCssVar("--faixa-meninas", "292 100% 32%"),
     "Moços": resolveHslFromCssVar("--faixa-mocos", "207 64% 47%"),
     "Moças": resolveHslFromCssVar("--faixa-mocas", "335 100% 42%"),
     "Recitativos": resolveHslFromCssVar("--faixa-recitativos", "210 5% 44%"),
-  };
+  }), []);
   const AGE_GROUP_LABELS = ["Crianças", "Meninos", "Meninas", "Moços", "Moças"];
 
-  const isMobile = __forceMobile ? true : __forceDesktop ? false : useIsMobile();
+  const detectedMobile = useIsMobile();
+  const isMobile = __forceMobile ? true : __forceDesktop ? false : detectedMobile;
   const [reunioes, setReunioes] = useState<Reuniao[]>([]);
   const [filteredReunioes, setFilteredReunioes] = useState<Reuniao[]>([]);
   const [selectedReuniao, setSelectedReuniao] = useState<Reuniao | null>(null);
@@ -286,30 +331,32 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
   const navigate = useNavigate();
   const { setConfig } = usePageHeader();
   const { activeGroupId } = useActiveGroup();
+  const reunioesQuery = useReunioesQuery(activeGroupId);
+  const membrosQuery = useMembrosQuery(activeGroupId);
+  const queryClient = useQueryClient();
   const [quickFilter, setQuickFilter] = useState<"all" | "this-month" | "last-3-months">(
     "all",
   );
   const [expandedMeetingId, setExpandedMeetingId] = useState<string | null>(null);
+  const availableYears = useMemo(
+    () => Array.from(new Set(reunioes.map((reuniao) => reuniao.data.substring(0, 4)))).sort().reverse(),
+    [reunioes],
+  );
 
   // seleção por pressão (mobile)
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [pendingBulkIds, setPendingBulkIds] = useState<string[]>([]);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const formatDateMobile = (date: string) => {
     const d = new Date(date + "T00:00:00");
     const day = String(d.getDate()).padStart(2, "0");
-    const month = d.toLocaleDateString("pt-BR", { month: "long" });
+    const month = d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo", month: "long" });
     const monthCap = month.charAt(0).toUpperCase() + month.slice(1);
     return `${day} de ${monthCap}`;
   };
-
-  useEffect(() => {
-    loadReunioes();
-  }, [activeGroupId]);
-
-  useEffect(() => {
-    applyFiltersAndSort();
-  }, [reunioes, selectedMonth, selectedYear, sortOrder, searchTerm]);
 
   useEffect(() => {
     setExpandedMeetingId(null);
@@ -369,7 +416,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
     };
 
     loadDemographics();
-  }, [activeGroupId, selectedReuniao?.id]);
+  }, [AGE_GROUP_COLORS, activeGroupId, selectedReuniao]);
 
   useEffect(() => {
     const now = new Date();
@@ -434,7 +481,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos os meses</SelectItem>
-                  {monthNames.map((month, index) => (
+                  {MONTH_NAMES.map((month, index) => (
                     <SelectItem key={index + 1} value={String(index + 1)}>
                       {month}
                     </SelectItem>
@@ -451,7 +498,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">Todos os anos</SelectItem>
-                  {getAvailableYears().map((year) => (
+                  {availableYears.map((year) => (
                     <SelectItem key={year} value={year}>
                       {year}
                     </SelectItem>
@@ -488,39 +535,9 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
       navigate(`/reunioes/${selectedIds[0]}`);
     };
 
-    const handleDeleteSelected = async () => {
+    const handleDeleteSelected = () => {
       if (selectedIds.length === 0 || !activeGroupId) return;
-      const ok = window.confirm(
-        `Excluir ${selectedIds.length} reunião(ões)? Esta ação não pode ser desfeita.`,
-      );
-      if (!ok) return;
-
-      try {
-        const { error: presencasError } = await supabase
-          .from("presencas")
-          .delete()
-          .eq("group_id", activeGroupId)
-          .in("reuniao_id", selectedIds);
-        if (presencasError) throw presencasError;
-
-        const { error: reunioesError } = await supabase
-          .from("reunioes")
-          .delete()
-          .eq("group_id", activeGroupId)
-          .in("id", selectedIds);
-        if (reunioesError) throw reunioesError;
-
-        toast.success("Reuniões excluídas com sucesso.");
-        setReunioes((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
-        setFilteredReunioes((prev) => prev.filter((r) => !selectedIds.includes(r.id)));
-        if (selectedReuniao && selectedIds.includes(selectedReuniao.id)) {
-          setSelectedReuniao(null);
-        }
-        clearSelection();
-      } catch (error) {
-        console.error("Erro ao excluir reuniões:", error);
-        toast.error("Erro ao excluir reuniões");
-      }
+      setPendingBulkIds([...selectedIds]);
     };
 
     const selectionActions = (
@@ -632,9 +649,11 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
     selectedIds,
     selectedReuniao,
     activeGroupId,
+    availableYears,
   ]);
 
-  const loadReunioes = async () => {
+  // Etapa 6.1: sincroniza com cache compartilhado (React Query).
+  useEffect(() => {
     if (!activeGroupId) {
       setReunioes([]);
       setFilteredReunioes([]);
@@ -643,91 +662,107 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
       return;
     }
 
-    setLoading(true);
-    try {
-      const { data, error } = await supabase
-        .from("reunioes")
-        .select("*")
-        .eq("group_id", activeGroupId)
-        .order("data", { ascending: false });
+    if (reunioesQuery.isLoading || membrosQuery.isLoading) {
+      setLoading(true);
+      return;
+    }
 
-      if (error) throw error;
+    if (reunioesQuery.error || membrosQuery.error) {
+      console.error("Erro ao carregar reuniões:", reunioesQuery.error || membrosQuery.error);
+      toast.error("Erro ao carregar reuniões");
+      setLoading(false);
+      return;
+    }
 
-      const { data: membrosCadastrados, error: membrosError } = await supabase
-        .from("membros")
-        .select("faixa_etaria, ativo")
-        .eq("group_id", activeGroupId);
+    const data = reunioesQuery.data ?? [];
+    const membrosCadastrados = membrosQuery.data ?? [];
+    let cancelled = false;
 
-      if (membrosError) throw membrosError;
+    const enrich = async () => {
+      setLoading(true);
+      try {
+        const ageGroupTotals: Record<string, number> = {
+          Crianças: 0,
+          Meninos: 0,
+          Meninas: 0,
+          Moços: 0,
+          Moças: 0,
+        };
 
-      const ageGroupTotals: Record<string, number> = {
-        Crianças: 0,
-        Meninos: 0,
-        Meninas: 0,
-        Moços: 0,
-        Moças: 0,
-      };
-
-      (membrosCadastrados || [])
-        .filter((membro: any) => membro.ativo !== false)
-        .forEach((membro: any) => {
-          const faixa = membro.faixa_etaria;
-          if (faixa && ageGroupTotals[faixa] !== undefined) {
-            ageGroupTotals[faixa] += 1;
-          }
-        });
-
-      const reunioesWithCount = await Promise.all(
-        (data || []).map(async (reuniao) => {
-          const { data: presencas } = await supabase
-            .from("presencas")
-            .select("id, membro_faixa_etaria, membro_nome, orou")
-            .eq("group_id", activeGroupId)
-            .eq("reuniao_id", reuniao.id);
-
-          const totalMembros = presencas?.length || 0;
-          const totalVisitas = reuniao.numero_visitas || 0;
-          const totalRecitativos = reuniao.recitativos_individuais || 0;
-          const counts: Record<string, number> = {
-            Crianças: 0,
-            Meninos: 0,
-            Meninas: 0,
-            Moços: 0,
-            Moças: 0,
-          };
-
-          (presencas || []).forEach((presenca) => {
-            const faixa = presenca.membro_faixa_etaria;
-            if (faixa && counts[faixa] !== undefined) {
-              counts[faixa] += 1;
+        (membrosCadastrados || [])
+          .filter((membro: any) => membro.ativo !== false)
+          .forEach((membro: any) => {
+            const faixa = membro.faixa_etaria;
+            if (faixa && ageGroupTotals[faixa] !== undefined) {
+              ageGroupTotals[faixa] += 1;
             }
           });
 
-          const prayingNames = (presencas || [])
-            .filter((presenca: any) => Boolean(presenca.orou))
-            .map((presenca: any) => presenca.membro_nome)
-            .filter(Boolean);
+        const reunioesWithCount = await Promise.all(
+          (data || []).map(async (reuniao: any) => {
+            const { data: presencas } = await supabase
+              .from("presencas")
+              .select("id, membro_faixa_etaria, membro_nome, orou")
+              .eq("group_id", activeGroupId)
+              .eq("reuniao_id", reuniao.id);
 
-          return {
-            ...reuniao,
-            totalParticipantes: totalMembros + totalVisitas,
-            totalRecitativos: totalMembros + totalVisitas + totalRecitativos,
-            ageGroupCounts: counts,
-            ageGroupTotals,
-            prayingNames,
-          } as Reuniao & { totalParticipantes: number; totalRecitativos: number };
-        }),
-      );
+            const totalMembros = presencas?.length || 0;
+            const totalVisitas = reuniao.numero_visitas || 0;
+            const totalRecitativos = reuniao.recitativos_individuais || 0;
+            const counts: Record<string, number> = {
+              Crianças: 0,
+              Meninos: 0,
+              Meninas: 0,
+              Moços: 0,
+              Moças: 0,
+            };
 
-      setReunioes(reunioesWithCount);
-    } catch (error) {
-      console.error("Erro ao carregar reuniões:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+            (presencas || []).forEach((presenca: any) => {
+              const faixa = presenca.membro_faixa_etaria;
+              if (faixa && counts[faixa] !== undefined) {
+                counts[faixa] += 1;
+              }
+            });
 
-  const applyFiltersAndSort = () => {
+            const prayingNames = (presencas || [])
+              .filter((presenca: any) => Boolean(presenca.orou))
+              .map((presenca: any) => presenca.membro_nome)
+              .filter(Boolean);
+
+            return {
+              ...reuniao,
+              totalParticipantes: totalMembros + totalVisitas,
+              totalRecitativos: totalMembros + totalVisitas + totalRecitativos,
+              ageGroupCounts: counts,
+              ageGroupTotals,
+              prayingNames,
+            } as Reuniao & { totalParticipantes: number; totalRecitativos: number };
+          }),
+        );
+
+        if (cancelled) return;
+        setReunioes(reunioesWithCount);
+      } catch (error) {
+        console.error("Erro ao carregar reuniões:", error);
+        if (!cancelled) toast.error("Erro ao carregar reuniões");
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void enrich();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeGroupId, reunioesQuery.data, reunioesQuery.isLoading, reunioesQuery.error, membrosQuery.data, membrosQuery.isLoading, membrosQuery.error]);
+
+  // Mantém loadReunioes como gatilho de invalidação do cache.
+  const loadReunioes = useCallback(async () => {
+    await queryClient.invalidateQueries({ queryKey: queryKeys.reunioes(activeGroupId) });
+    await queryClient.invalidateQueries({ queryKey: queryKeys.membros(activeGroupId) });
+  }, [activeGroupId, queryClient]);
+
+  const applyFiltersAndSort = useCallback(() => {
     let filtered = [...reunioes];
 
     if (selectedMonth && selectedMonth !== "all") {
@@ -761,7 +796,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
         const day = Number(r.data.substring(8, 10));
         const month = Number(r.data.substring(5, 7));
         const typedNumber = /^\d{1,2}$/.test(term) ? Number(term) : null;
-        const monthName = normalizeSearch(monthNames[month - 1] || "");
+        const monthName = normalizeSearch(MONTH_NAMES[month - 1] || "");
 
         return (
           tema.includes(term) ||
@@ -789,62 +824,118 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
         return filtered.some((reuniao) => reuniao.id === current.id) ? current : null;
       });
     }
-  };
+  }, [isMobile, reunioes, searchTerm, selectedMonth, selectedYear, sortOrder]);
 
-  const getAvailableYears = () => {
-    const years = new Set<string>();
-    reunioes.forEach((r) => {
-      years.add(r.data.substring(0, 4));
-    });
-    return Array.from(years).sort().reverse();
-  };
+  useEffect(() => {
+    applyFiltersAndSort();
+  }, [applyFiltersAndSort]);
 
-  const monthNames = [
-    "Janeiro",
-    "Fevereiro",
-    "Março",
-    "Abril",
-    "Maio",
-    "Junho",
-    "Julho",
-    "Agosto",
-    "Setembro",
-    "Outubro",
-    "Novembro",
-    "Dezembro",
-  ];
+  const { deleting, deleteReuniao } = useDeleteReuniao((deletedId) => {
+    setReunioes((prev) => prev.filter((r) => r.id !== deletedId));
+    setFilteredReunioes((prev) => prev.filter((r) => r.id !== deletedId));
+    setSelectedReuniao((current) => (current?.id === deletedId ? null : current));
+    setSelectedIds((prev) => prev.filter((item) => item !== deletedId));
+    setPendingDeleteId(null);
+  });
 
-  const handleDeleteReuniao = async (id: string) => {
-    const confirmDelete = window.confirm(
-      "Tem certeza que deseja excluir esta reunião? Esta ação não pode ser desfeita.",
-    );
-    if (!confirmDelete) return;
+  const handleDeleteReuniao = (id: string) => setPendingDeleteId(id);
 
+  const deleteReuniaoDialog = (
+    <AlertDialog
+            open={pendingDeleteId !== null}
+            onOpenChange={(open) => {
+              if (!open) setPendingDeleteId(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Tem certeza que deseja excluir esta reunião? Esta ação não pode ser desfeita e todos os
+                  registros de presença serão removidos.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={deleting}>Cancelar</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={deleting}
+                  onClick={() => {
+                    if (pendingDeleteId) void deleteReuniao(pendingDeleteId, activeGroupId);
+                  }}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  Excluir
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+  );
+
+  const handleConfirmBulkDelete = async () => {
+    if (pendingBulkIds.length === 0 || !activeGroupId || bulkDeleting) return;
+    const ids = pendingBulkIds;
+    setBulkDeleting(true);
     try {
-      const { error: presencasError } = await supabase
-        .from("presencas")
-        .delete()
-        .eq("reuniao_id", id);
-
-      if (presencasError) throw presencasError;
-
-      const { error: reunioesError } = await supabase.from("reunioes").delete().eq("id", id);
-
-      if (reunioesError) throw reunioesError;
-
-      toast.success("Reunião excluída com sucesso.");
-      setReunioes((prev) => prev.filter((r) => r.id !== id));
-      setFilteredReunioes((prev) => prev.filter((r) => r.id !== id));
-      if (selectedReuniao?.id === id) {
-        setSelectedReuniao(null);
+      for (const id of ids) {
+        await deleteReuniaoById(id, activeGroupId);
       }
+      toast.success(
+        ids.length === 1 ? "Reunião excluída com sucesso." : "Reuniões excluídas com sucesso.",
+      );
+      setReunioes((prev) => prev.filter((r) => !ids.includes(r.id)));
+      setFilteredReunioes((prev) => prev.filter((r) => !ids.includes(r.id)));
+      setSelectedReuniao((current) => (current && ids.includes(current.id) ? null : current));
+      setPendingBulkIds([]);
+      setSelectionMode(false);
+      setSelectedIds([]);
+      void loadReunioes();
     } catch (error) {
-      console.error("Erro ao excluir reunião:", error);
-      toast.error("Erro ao excluir reunião");
+      console.error("Erro ao excluir reuniões:", error);
+      toast.error("Erro ao excluir reuniões. Tente novamente.");
+      setPendingBulkIds([]);
+      await loadReunioes();
+    } finally {
+      setBulkDeleting(false);
     }
   };
 
+  const bulkDeleteDialog = (
+    <AlertDialog
+      open={pendingBulkIds.length > 0}
+      onOpenChange={(open) => {
+        if (!open && !bulkDeleting) setPendingBulkIds([]);
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Confirmar exclusão</AlertDialogTitle>
+          <AlertDialogDescription>
+            Tem certeza que deseja excluir {pendingBulkIds.length} reuni
+            {pendingBulkIds.length === 1 ? "ão" : "ões"}? Esta ação não pode ser desfeita e todos os
+            registros de presença também serão removidos.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={bulkDeleting}>Cancelar</AlertDialogCancel>
+          <AlertDialogAction
+            disabled={bulkDeleting}
+            onClick={() => void handleConfirmBulkDelete()}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            Excluir
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+
   const getMeetingTitle = (reuniao: Reuniao) => formatDateLocal(reuniao.data);
+
+  // Etapa 2: número congelado da reunião, no formato "6 de 9 (67%)".
+  const getFrequenciaLabel = (reuniao: Reuniao) =>
+    `${reuniao.membros_presentes ?? 0} de ${reuniao.membros_ativos_no_registro ?? 0} (${formatarPercentual(
+      percentualFrequencia(reuniao.membros_presentes ?? 0, reuniao.membros_ativos_no_registro ?? 0),
+    )})`;
 
   const getPrayerNames = (reuniao: Reuniao) => {
     const names = [
@@ -968,10 +1059,10 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <CardTitle className="text-lg">Reuniões Registradas</CardTitle>
-                  <p className="text-sm text-muted-foreground">{filteredReunioes.length} reunião{filteredReunioes.length === 1 ? "" : "ões"} encontrada{filteredReunioes.length === 1 ? "" : "s"}</p>
+                  <p className="text-sm text-muted-foreground">{loading ? "Carregando…" : `${filteredReunioes.length} ${filteredReunioes.length === 1 ? "reunião" : "reuniões"} encontrada${filteredReunioes.length === 1 ? "" : "s"}`}</p>
                 </div>
                 <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-secondary px-3 text-sm font-bold tabular-nums text-foreground">
-                  {filteredReunioes.length}
+                  {loading ? <Skeleton className="h-4 w-6" /> : filteredReunioes.length}
                 </span>
               </div>
             </CardHeader>
@@ -1003,7 +1094,10 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-base font-extrabold text-foreground">{getMeetingTitle(reuniao)}</span>
                           <span className="mt-1 block truncate text-sm font-medium text-muted-foreground">
-                            {reuniao.totalParticipantes || 0} participantes | Total de recitativos: {reuniao.totalRecitativos || 0}
+                            {reuniao.totalParticipantes || 0} {pluralS(reuniao.totalParticipantes || 0, "participante")} | Total de recitativos: {reuniao.totalRecitativos || 0}
+                          </span>
+                          <span className="mt-0.5 block truncate text-xs font-semibold text-muted-foreground">
+                            Presença: {getFrequenciaLabel(reuniao)}
                           </span>
                         </span>
                         <MoreVertical className="h-4 w-4 shrink-0 text-muted-foreground opacity-70 transition-opacity group-hover:opacity-100" />
@@ -1026,7 +1120,10 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
               <CardHeader className="px-4 pb-3 pt-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="text-sm font-semibold text-muted-foreground">Detalhes da Reunião de</p>
+                    <p className="text-sm font-semibold text-muted-foreground">
+                      Presença: {getFrequenciaLabel(selectedReuniao)}
+                    </p>
+                    <p className="text-sm font-semibold text-muted-foreground">Reunião de</p>
                     <CardTitle className="text-2xl leading-tight">{getMeetingTitle(selectedReuniao)}</CardTitle>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1123,6 +1220,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
             </Card>
           ) : null}
         </div>
+        {deleteReuniaoDialog}
+        {bulkDeleteDialog}
       </div>
     );
   }
@@ -1168,7 +1267,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">Todos os meses</SelectItem>
-                        {monthNames.map((month, index) => (
+                        {MONTH_NAMES.map((month, index) => (
                           <SelectItem key={index + 1} value={String(index + 1)}>
                             {month}
                           </SelectItem>
@@ -1185,7 +1284,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">Todos os anos</SelectItem>
-                        {getAvailableYears().map((year) => (
+                        {availableYears.map((year) => (
                           <SelectItem key={year} value={year}>
                             {year}
                           </SelectItem>
@@ -1327,7 +1426,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                                   {reuniao.tema || "Sem tema definido"}
                                 </p>
                                 <p className="text-xs text-muted-foreground mt-1">
-                                  {reuniao.totalParticipantes} participantes
+                                  {reuniao.totalParticipantes} {pluralS(reuniao.totalParticipantes || 0, "participante")}
                                   <span className="ml-2 text-green-600 font-semibold">
                                     | Total Rec: {reuniao.totalRecitativos}
                                   </span>
@@ -1337,7 +1436,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                             {isMobile && (
                               <>
                                 <p className="text-xs text-muted-foreground mt-0.5">
-                                  {reuniao.totalParticipantes} participantes
+                                  {reuniao.totalParticipantes} {pluralS(reuniao.totalParticipantes || 0, "participante")}
                                 </p>
                                 <p className="text-[10px] text-green-600 font-semibold">
                                   Rec: {reuniao.totalRecitativos}
@@ -1510,7 +1609,7 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
                                   </Pie>
                                   <Tooltip
                                     formatter={(value: number, name: string) => [
-                                      `${value} presentes`,
+                                      `${value} ${pluralS(Number(value), "presente")}`,
                                       name,
                                     ]}
                                     contentStyle={{
@@ -1628,6 +1727,8 @@ const Reunioes = ({ __forceMobile, __forceDesktop }: { __forceMobile?: boolean; 
           )}
         </div>
       </div>
+            {deleteReuniaoDialog}
+      {bulkDeleteDialog}
     </div>
   );
 };

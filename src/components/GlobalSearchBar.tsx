@@ -1,10 +1,12 @@
 import { Calendar, Search, Settings, StickyNote, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
+import { buildIlikePattern } from "@/lib/search";
+import { stripHtml } from "@/lib/note-content";
 
 const RECENT_SEARCHES_KEY = "globalSearchRecent";
 const MAX_RECENT_SEARCHES = 10;
@@ -64,12 +66,9 @@ function buildRecentSuggestions(filter?: string): SearchSuggestion[] {
   }));
 }
 
-function stripHtml(html: string): string {
-  return html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-}
-
 export function GlobalSearchBar() {
   const { activeGroupId } = useActiveGroup();
+  const requestSeqRef = useRef(0);
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
   const [isOpen, setIsOpen] = useState(false);
@@ -81,7 +80,8 @@ export function GlobalSearchBar() {
     setSuggestions(initial);
   }, []);
 
-  const loadSuggestions = async (value: string) => {
+  const loadSuggestions = useCallback(async (value: string) => {
+    const requestSeq = ++requestSeqRef.current;
     const trimmed = value.trim();
     if (!trimmed) {
       const recents = buildRecentSuggestions();
@@ -91,7 +91,14 @@ export function GlobalSearchBar() {
       return;
     }
 
-    const pattern = `%${trimmed}%`;
+    const pattern = buildIlikePattern(trimmed);
+    if (!pattern) {
+      setSuggestions(buildRecentSuggestions(trimmed));
+      setIsOpen(true);
+      setHighlightedIndex(-1);
+      return;
+    }
+
     if (!activeGroupId) {
       setSuggestions(buildRecentSuggestions(trimmed));
       setIsOpen(true);
@@ -111,14 +118,14 @@ export function GlobalSearchBar() {
           .from("reunioes")
           .select("id, data, tema")
           .eq("group_id", activeGroupId)
-          .or(`tema.ilike.${pattern}`)
+          .ilike("tema", pattern)
           .order("data", { ascending: false })
           .limit(5),
         supabase
           .from("notas")
-          .select("id, conteudo, created_at")
+          .select("id, titulo, conteudo, created_at")
           .eq("group_id", activeGroupId)
-          .ilike("conteudo", pattern)
+          .or(`titulo.ilike.${pattern},conteudo.ilike.${pattern}`)
           .order("created_at", { ascending: false })
           .limit(5),
       ]);
@@ -141,6 +148,7 @@ export function GlobalSearchBar() {
       if (!reunioesResp.error && reunioesResp.data) {
         reunioesResp.data.forEach((r: { id: string; data: string; tema: string | null }) => {
           const date = new Date(r.data).toLocaleDateString("pt-BR", {
+            timeZone: "America/Sao_Paulo",
             day: "2-digit",
             month: "2-digit",
             year: "numeric",
@@ -157,14 +165,15 @@ export function GlobalSearchBar() {
       }
 
       if (!notasResp.error && notasResp.data) {
-        notasResp.data.forEach((n: { id: string; conteudo: string }) => {
+        notasResp.data.forEach((n: { id: string; titulo?: string | null; conteudo: string }) => {
           const cleaned = stripHtml(n.conteudo);
-          if (!cleaned) return;
+          const titulo = n.titulo?.trim();
+          if (!cleaned && !titulo) return;
           const preview = cleaned.length > 80 ? `${cleaned.slice(0, 80)}…` : cleaned;
           dbSuggestions.push({
             id: `nota-${n.id}`,
-            label: preview,
-            subtitle: "Nota",
+            label: titulo || preview,
+            subtitle: titulo && preview ? preview : "Nota",
             type: "nota",
             action: "navigate",
             href: `/notas/editar/${n.id}`,
@@ -197,6 +206,8 @@ export function GlobalSearchBar() {
         });
       }
 
+      if (requestSeq !== requestSeqRef.current) return;
+
       const recentSuggestions = buildRecentSuggestions(trimmed);
       const combined = [...dbSuggestions, ...staticSuggestions, ...recentSuggestions];
 
@@ -204,13 +215,14 @@ export function GlobalSearchBar() {
       setIsOpen(combined.length > 0);
       setHighlightedIndex(combined.length > 0 ? 0 : -1);
     } catch (error) {
+      if (requestSeq !== requestSeqRef.current) return;
       console.error("Erro ao carregar sugestões de busca:", error);
       const recents = buildRecentSuggestions(trimmed);
       setSuggestions(recents);
       setIsOpen(recents.length > 0);
       setHighlightedIndex(recents.length > 0 ? 0 : -1);
     }
-  };
+  }, [activeGroupId]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -228,7 +240,7 @@ export function GlobalSearchBar() {
     }, 300);
 
     return () => window.clearTimeout(timeoutId);
-  }, [query]);
+  }, [loadSuggestions, query]);
 
   const performSearch = (value: string) => {
     const trimmed = value.trim();
