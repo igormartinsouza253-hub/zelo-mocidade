@@ -9,9 +9,12 @@ const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
-  fullyParallel: true,
+  // No CI, um worker evita timeouts por disputa de CPU. Sem retries para
+  // não esconder falhas reais.
+  fullyParallel: !process.env.CI,
+  workers: process.env.CI ? 1 : undefined,
   forbidOnly: Boolean(process.env.CI),
-  retries: process.env.CI ? 2 : 0,
+  retries: 0,
   // O reporter html com open "on-failure" abria o relatório e prendia o processo.
   reporter: [["list"], ["html", { open: "never" }]],
   timeout: 45_000,
