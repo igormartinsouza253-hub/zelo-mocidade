@@ -59,7 +59,7 @@ export default function Notas() {
   const { user } = useAuth();
   const { activeGroupId, loading: loadingActiveGroup, isAdmin } = useActiveGroup();
   const [notas, setNotas] = useState<Nota[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [notaParaExcluir, setNotaParaExcluir] = useState<Nota | null>(null);
   const [selectedNota, setSelectedNota] = useState<Nota | null>(null);
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);

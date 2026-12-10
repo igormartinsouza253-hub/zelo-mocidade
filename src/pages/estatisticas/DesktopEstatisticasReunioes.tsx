@@ -496,6 +496,18 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     ? stats.mediaPorFaixa.reduce((low, item) => item.percentual < low.percentual ? item : low)
     : null;
 
+  if (isLoading) {
+    return (
+      <div className="h-full w-full bg-background overflow-hidden p-4">
+        <div className="grid gap-3 md:grid-cols-2">
+          {[1, 2, 3, 4].map((i) => (
+            <Skeleton key={i} className="h-40 w-full rounded-3xl" />
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   if (!isMobile) {
     return (
       <div className="h-full min-h-0 w-full overflow-hidden bg-background p-3 md:p-4">
@@ -788,18 +800,6 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
               </span>
             </Carousel>
           </section>
-        </div>
-      </div>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <div className="h-full w-full bg-background overflow-hidden p-4">
-        <div className="grid gap-3 md:grid-cols-2">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-40 w-full rounded-3xl" />
-          ))}
         </div>
       </div>
     );

@@ -490,11 +490,11 @@ export default function DesktopVisitas() {
               <div>
                 <CardTitle className="text-lg">Visitas registradas</CardTitle>
                 <p className="text-sm text-muted-foreground">
-                  {visitasEnriquecidas.length} {visitasEnriquecidas.length === 1 ? "visita encontrada" : "visitas encontradas"}
+                  {loadingVisitas || loadingMembros ? "Carregando…" : `${visitasEnriquecidas.length} ${visitasEnriquecidas.length === 1 ? "visita encontrada" : "visitas encontradas"}`}
                 </p>
               </div>
               <span className="flex h-9 min-w-9 items-center justify-center rounded-full bg-secondary px-3 text-sm font-semibold tabular-nums text-foreground">
-                {visitasEnriquecidas.length}
+                {loadingVisitas || loadingMembros ? <Skeleton className="h-4 w-6" /> : visitasEnriquecidas.length}
               </span>
             </div>
           </CardHeader>
