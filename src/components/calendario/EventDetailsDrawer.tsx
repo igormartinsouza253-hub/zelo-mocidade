@@ -24,9 +24,11 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   data: EventDetailsDrawerData | null;
   onEditar?: () => void;
+  onExcluir?: () => void;
+  canExcluir?: boolean;
 };
 
-export function EventDetailsDrawer({ open, onOpenChange, data, onEditar }: Props) {
+export function EventDetailsDrawer({ open, onOpenChange, data, onEditar, onExcluir, canExcluir }: Props) {
   if (!data) return null;
 
   const whenText = data.quando.allDay
@@ -92,8 +94,13 @@ export function EventDetailsDrawer({ open, onOpenChange, data, onEditar }: Props
           <div className="flex flex-col gap-2 border-t p-4 sm:flex-row sm:justify-end">
             {data.footer ? (
               data.footer
-            ) : data.canEdit && onEditar ? (
-              <Button onClick={onEditar}>Editar</Button>
+            ) : data.canEdit && (onEditar || onExcluir) ? (
+              <>
+                {onExcluir && canExcluir !== false ? (
+                  <Button variant="destructive" onClick={onExcluir}>Excluir</Button>
+                ) : null}
+                {onEditar ? <Button onClick={onEditar}>Editar</Button> : null}
+              </>
             ) : (
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Fechar

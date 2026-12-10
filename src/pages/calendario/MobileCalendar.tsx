@@ -1103,7 +1103,7 @@ export default function MobileCalendar() {
     }
   };
 
-  const monthLabel = format(monthCursor, "MMMM yyyy", { locale: ptBR });
+  const monthLabel = format(monthCursor, "MMMM 'de' yyyy", { locale: ptBR });
   const weekStartLabel = format(startOfWeek(selectedDay, { locale: ptBR }), "dd MMM", { locale: ptBR });
   const weekEndLabel = format(endOfWeek(selectedDay, { locale: ptBR }), "dd MMM", { locale: ptBR });
   const periodLabel = calendarMode === "week" ? `${weekStartLabel} - ${weekEndLabel}` : monthLabel;
@@ -1283,7 +1283,7 @@ export default function MobileCalendar() {
           <div className="px-3 py-2.5 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Calendário</div>
-              <div className="text-base font-black text-foreground capitalize truncate">{periodLabel}</div>
+              <div className="text-base font-black text-foreground truncate">{periodLabel}</div>
             </div>
 
             <div className="flex items-center gap-1">

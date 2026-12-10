@@ -516,6 +516,7 @@ export default function Calendario() {
   const [meetingStatsById, setMeetingStatsById] = useState<Record<string, MeetingStats>>({});
 
   const [confirmMoveOpen, setConfirmMoveOpen] = useState(false);
+  const [confirmDeleteEventOpen, setConfirmDeleteEventOpen] = useState(false);
   const [pendingMove, setPendingMove] = useState<
     | null
     | {
@@ -1670,7 +1671,7 @@ export default function Calendario() {
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <h2 className="truncate px-4 text-center text-sm font-bold capitalize text-foreground">{periodLabel}</h2>
+          <h2 className="truncate px-4 text-center text-sm font-bold text-foreground">{periodLabel}</h2>
           <div className="grid h-8 grid-cols-3 gap-1 rounded-xl border border-border/70 bg-background/50 p-0.5">
             {(["year", "month", "week"] as DesktopCalendarView[]).map((calendarView) => (
               <button
@@ -1817,7 +1818,7 @@ export default function Calendario() {
                     style={eventFilterStyle(filter)}
                     className={`min-w-0 rounded-full px-2 py-1 text-[9px] font-bold transition-all ${eventFilters[filter] ? "opacity-100" : "grayscale opacity-35 line-through"}`}
                   >
-                    <span className="block truncate">{eventFilterLabels[filter]}</span>
+                    <span className="block whitespace-normal break-words text-center">{eventFilterLabels[filter]}</span>
                   </button>
                 ))}
               </CardContent>
@@ -1858,6 +1859,23 @@ export default function Calendario() {
             </AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleConfirmMove()} disabled={loading}>
               Confirmar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmDeleteEventOpen} onOpenChange={setConfirmDeleteEventOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir evento</AlertDialogTitle>
+            <AlertDialogDescription>
+              Deseja excluir este evento? Esta ação não pode ser desfeita.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction onClick={() => { setConfirmDeleteEventOpen(false); void handleDelete(); }} disabled={loading}>
+              Excluir
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -2179,6 +2197,11 @@ export default function Calendario() {
           setEventDrawerOpen(false);
           openFromEvent(selectedOccurrence);
         }}
+        onExcluir={() => {
+          setEventDrawerOpen(false);
+          setConfirmDeleteEventOpen(true);
+        }}
+        canExcluir={true}
       />
     </div>
   );
