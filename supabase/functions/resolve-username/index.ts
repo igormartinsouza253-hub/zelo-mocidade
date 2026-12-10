@@ -1,14 +1,38 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.48.0";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://zelo-mocidade.vercel.app",
+  "http://localhost:8080",
+  "http://localhost:5173",
+  "http://127.0.0.1:8080",
+  "http://127.0.0.1:5173",
+];
+
+const PREVIEW_ORIGIN_PATTERN = /^https:\/\/zelo-mocidade-[a-z0-9-]+\.vercel\.app$/;
+
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("Origin") ?? "";
+  const extraOrigins = (Deno.env.get("APP_ALLOWED_ORIGINS") ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const isAllowed =
+    origin !== "" &&
+    (DEFAULT_ALLOWED_ORIGINS.includes(origin) ||
+      extraOrigins.includes(origin) ||
+      PREVIEW_ORIGIN_PATTERN.test(origin));
+
+  return {
+    ...(isAllowed ? { "Access-Control-Allow-Origin": origin, Vary: "Origin" } : {}),
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+  };
+}
 
 serve(async (req) => {
   if (req.method === "OPTIONS") {
-    return new Response(null, { headers: corsHeaders });
+    return new Response(null, { headers: corsHeaders(req) });
   }
 
   try {
@@ -17,7 +41,7 @@ serve(async (req) => {
     if (!username || typeof username !== "string") {
       return new Response(
         JSON.stringify({ error: "username obrigatório" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: 400, headers: { ...corsHeaders(req), "Content-Type": "application/json" } },
       );
     }
 
@@ -28,7 +52,7 @@ serve(async (req) => {
       console.error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY env vars");
       return new Response(
         JSON.stringify({ error: "Configuração do backend ausente" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        { status: 500, headers: { ...corsHeaders(req), "Content-Type": "application/json" } },
       );
     }
 
@@ -47,28 +71,24 @@ serve(async (req) => {
 
     if (error) {
       console.error("Error fetching profile by username", error);
-      return new Response(
-        JSON.stringify({ error: "Erro ao buscar usuário" }),
-        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
     }
 
-    if (!data || !data.email) {
+    if (error || !data || !data.email) {
       return new Response(
-        JSON.stringify({ error: "Usuário não encontrado" }),
-        { status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        JSON.stringify({ email: null }),
+        { status: 200, headers: { ...corsHeaders(req), "Content-Type": "application/json" } },
       );
     }
 
     return new Response(
       JSON.stringify({ email: data.email }),
-      { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      { status: 200, headers: { ...corsHeaders(req), "Content-Type": "application/json" } },
     );
   } catch (err) {
     console.error("Unexpected error in resolve-username function", err);
     return new Response(
       JSON.stringify({ error: "Erro interno" }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      { status: 500, headers: { ...corsHeaders(req), "Content-Type": "application/json" } },
     );
   }
 });
