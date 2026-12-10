@@ -210,14 +210,6 @@ export default function MobileEstatisticasReunioes() {
   }, [activeGroupId, membersPeriod, membersFaixa]);
 
   useEffect(() => {
-    if (availableDates.length > 0 && !avgStartPeriod && !avgEndPeriod) {
-      const dates = Array.from(new Set(availableDates.map((d) => `${d.year}-${d.month}`)));
-      setAvgStartPeriod(dates[0]);
-      setAvgEndPeriod(dates[dates.length - 1]);
-    }
-  }, [availableDates, avgStartPeriod, avgEndPeriod]);
-
-  useEffect(() => {
     if (!participacaoApi) return;
     const update = () => setParticipacaoIndex(participacaoApi.selectedScrollSnap());
     update();
@@ -452,6 +444,9 @@ export default function MobileEstatisticasReunioes() {
       });
 
       const faixasCount: Record<string, { total: number }> = {};
+      Object.keys(totalMembrosPorFaixa).forEach((faixa) => {
+        faixasCount[faixa] = { total: 0 };
+      });
 
       for (const reuniao of reunioes as any[]) {
         const presencasReuniao = todasPresencas?.filter((p) => p.reuniao_id === reuniao.id) || [];
@@ -487,7 +482,7 @@ export default function MobileEstatisticasReunioes() {
         const presencasReuniao = todasPresencas?.filter((p) => p.reuniao_id === reuniao.id) || [];
 
         if (!monthlyData[monthKey]) monthlyData[monthKey] = { total: 0, count: 0 };
-        monthlyData[monthKey].total += presencasReuniao.length + (reuniao.numero_visitas || 0);
+        monthlyData[monthKey].total += reuniao.membros_presentes ?? 0;
         monthlyData[monthKey].count += 1;
       }
 
@@ -1074,37 +1069,7 @@ export default function MobileEstatisticasReunioes() {
                         </div>
 
                         <div className="mt-3 border-t border-border/40 pt-3">
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <Select value={avgStartPeriod} onValueChange={setAvgStartPeriod}>
-                                <SelectTrigger className="h-10 rounded-2xl">
-                                  <SelectValue placeholder="Início" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {Array.from(new Set(availableDates.map((d) => `${d.year}-${d.month}`))).map((date) => (
-                                    <SelectItem key={date} value={date}>
-                                      {formatMonth(date)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                            <div>
-                              <Select value={avgEndPeriod} onValueChange={setAvgEndPeriod}>
-                                <SelectTrigger className="h-10 rounded-2xl">
-                                  <SelectValue placeholder="Fim" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {Array.from(new Set(availableDates.map((d) => `${d.year}-${d.month}`))).map((date) => (
-                                    <SelectItem key={date} value={date}>
-                                      {formatMonth(date)}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </div>
-                          <p className="mt-2 text-[10px] text-muted-foreground">
+                          <p className="text-[10px] text-muted-foreground">
                             Fundo = total de membros • Frente = média de presença
                           </p>
                         </div>

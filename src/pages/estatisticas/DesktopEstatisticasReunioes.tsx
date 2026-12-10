@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { endOfMonth, format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { usePageHeader } from "@/components/layout/PageHeaderContext";
-import { resumoFrequencia } from "@/lib/frequencia";
+import { resumoFrequencia, formatarPercentual } from "@/lib/frequencia";
 import { resolveHslFromCssVar } from "@/lib/resolve-color";
 import { useActiveGroup } from "@/hooks/useActiveGroup";
 import {
@@ -33,6 +33,7 @@ interface Stats {
   mediaPorFaixa: { faixa: string; media: number; total: number; percentual: number }[];
   mediaTotal: number;
   mediaPorMes: { mes: string; media: number }[];
+  percentualGeral: number | null;
 }
 
 interface MainChartData {
@@ -67,6 +68,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     mediaPorFaixa: [],
     mediaTotal: 0,
     mediaPorMes: [],
+    percentualGeral: null,
   });
   const [isLoading, setIsLoading] = useState(true);
   const [recentMeetings, setRecentMeetings] = useState<any[]>([]);
@@ -121,12 +123,6 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     return () => setConfig(null);
   }, [setConfig]);
 
-  useEffect(() => {
-    if (avgStartPeriod && avgEndPeriod) {
-      loadStats(avgStartPeriod, avgEndPeriod);
-    }
-  }, [activeGroupId, avgStartPeriod, avgEndPeriod]);
-
   // Etapa 2: o período rápido (1m/3m/todo) dirige as contas, como no Dashboard.
   useEffect(() => {
     if (!activeGroupId) return;
@@ -137,14 +133,6 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
   useEffect(() => {
     applyFilters();
   }, [visibleCategories, startPeriod, endPeriod]);
-
-  useEffect(() => {
-    if (availableDates.length > 0 && !avgStartPeriod && !avgEndPeriod) {
-      const dates = Array.from(new Set(availableDates.map(d => `${d.year}-${d.month}`)));
-      setAvgStartPeriod(dates[0]);
-      setAvgEndPeriod(dates[dates.length - 1]);
-    }
-  }, [availableDates]);
 
   useEffect(() => {
     if (!desktopCarouselApi) return;
@@ -260,30 +248,19 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     }
   };
 
-  const loadStats = async (filterStart?: string, filterEnd?: string) => {
+  const loadStats = async () => {
     if (!activeGroupId) {
-      setStats({ mediaPorFaixa: [], mediaTotal: 0, mediaPorMes: [] });
+      setStats({ mediaPorFaixa: [], mediaTotal: 0, mediaPorMes: [], percentualGeral: null });
       return;
     }
 
     try {
-      // Get all meetings
-      let query = supabase
+      const { data: reunioesRaw } = await supabase
         .from("reunioes")
         .select("id, data, numero_visitas, recitativos_individuais, membros_presentes, membros_ativos_no_registro")
         .eq("group_id", activeGroupId)
         .order("data", { ascending: false });
 
-      // Apply filters if provided
-      if (filterStart && filterEnd) {
-        const startDate = `${filterStart}-01`;
-        const [year, month] = filterEnd.split('-');
-        const endDate = format(endOfMonth(new Date(parseInt(year), parseInt(month) - 1)), 'yyyy-MM-dd');
-        query = query.gte("data", startDate).lte("data", endDate);
-      }
-
-      const { data: reunioesRaw } = await query;
-      // Etapa 2: o período rápido estreita a lista antes das contas.
       const reunioes = filtrarPorPeriodo(reunioesRaw ?? [], periodoRapido);
 
       if (!reunioes || reunioes.length === 0) {
@@ -291,31 +268,31 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
           mediaPorFaixa: [],
           mediaTotal: 0,
           mediaPorMes: [],
+          percentualGeral: null,
         });
         return;
       }
 
-      // Get all attendance records
       const { data: todasPresencas } = await supabase
         .from("presencas")
         .select("membro_id, reuniao_id")
         .eq("group_id", activeGroupId);
 
-      // Get all members
       const { data: membros } = await supabase
         .from("membros")
         .select("id, faixa_etaria")
         .eq("group_id", activeGroupId);
 
-      // Calculate total members by age group
       const totalMembrosPorFaixa: Record<string, number> = {};
       membros?.forEach(membro => {
         totalMembrosPorFaixa[membro.faixa_etaria] = (totalMembrosPorFaixa[membro.faixa_etaria] || 0) + 1;
       });
 
-      // Calculate average attendance by age group
       const faixasCount: Record<string, { total: number; count: number }> = {};
-      
+      Object.keys(totalMembrosPorFaixa).forEach((faixa) => {
+        faixasCount[faixa] = { total: 0, count: 0 };
+      });
+
       for (const reuniao of reunioes) {
         const presencasReuniao = todasPresencas?.filter(p => p.reuniao_id === reuniao.id) || [];
         const membrosIds = presencasReuniao.map(p => p.membro_id);
@@ -333,7 +310,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
         const media = data.total / reunioes.length;
         const totalMembros = totalMembrosPorFaixa[faixa] || 1;
         const percentual = (media / totalMembros) * 100;
-        
+
         return {
           faixa,
           media: Math.round(media),
@@ -342,23 +319,18 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
         };
       });
 
-      // Calculate overall average
-      // Etapa 2: média pela fórmula única. O período já veio no filtro da consulta.
       const resumo = resumoFrequencia(reunioes as any[], "1y");
       const mediaTotal = resumo.mediaMembros ?? 0;
+      const percentualGeral = resumo.percentual;
 
-      // Calculate monthly averages
       const monthlyData: Record<string, { total: number; count: number }> = {};
-      
+
       for (const reuniao of reunioes) {
-        const monthKey = reuniao.data.substring(0, 7); // YYYY-MM
-        const presencasReuniao = todasPresencas?.filter(p => p.reuniao_id === reuniao.id) || [];
-        
+        const monthKey = reuniao.data.substring(0, 7);
         if (!monthlyData[monthKey]) {
           monthlyData[monthKey] = { total: 0, count: 0 };
         }
-        
-        monthlyData[monthKey].total += presencasReuniao.length + (reuniao.numero_visitas || 0);
+        monthlyData[monthKey].total += reuniao.membros_presentes ?? 0;
         monthlyData[monthKey].count += 1;
       }
 
@@ -368,12 +340,13 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
           media: Math.round(data.total / data.count),
         }))
         .reverse()
-        .slice(0, 12); // Last 12 months
+        .slice(0, 12);
 
       setStats({
         mediaPorFaixa,
         mediaTotal,
         mediaPorMes,
+        percentualGeral,
       });
     } catch (error) {
       console.error("Erro ao carregar estatísticas:", error);
@@ -515,9 +488,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
     .reduce((sum, item) => sum + (Number(item.Visitas) || 0), 0);
   const dashboardRecitativos = (dashboardChartData.length ? dashboardChartData : mainChartData)
     .reduce((sum, item) => sum + (Number(item["Recitativos Individuais"]) || 0), 0);
-  const dashboardRate = stats.mediaPorFaixa.length
-    ? Math.round(stats.mediaPorFaixa.reduce((sum, item) => sum + item.percentual, 0) / stats.mediaPorFaixa.length)
-    : 0;
+  const dashboardRate = stats.percentualGeral;
   const dashboardTopFaixa = stats.mediaPorFaixa.length
     ? stats.mediaPorFaixa.reduce((top, item) => item.percentual > top.percentual ? item : top)
     : null;
@@ -564,7 +535,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
               {[
                 { label: "Reuniões no período", value: dashboardMeetingCount, helper: "encontros registrados", icon: CalendarDays, tone: "bg-secondary" },
                 { label: "Média por reunião", value: stats.mediaTotal, helper: "membros em média", icon: Users, tone: "bg-primary/15" },
-                { label: "Presença média", value: `${dashboardRate}%`, helper: dashboardTopFaixa ? `${dashboardTopFaixa.faixa} lidera` : "sem dados por faixa", icon: Activity, tone: "bg-emerald-500/15" },
+                { label: "Presença média", value: formatarPercentual(dashboardRate), helper: dashboardTopFaixa ? `${dashboardTopFaixa.faixa} lidera` : "sem dados por faixa", icon: Activity, tone: "bg-emerald-500/15" },
                 { label: "Orações registradas", value: prayerStats.totalOracoes, helper: `${prayerStats.mediaPorReuniao} por reunião`, icon: Heart, tone: "bg-rose-500/15" },
               ].map((metric, index) => {
                 const Icon = metric.icon;
@@ -653,7 +624,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                         contentStyle={{ backgroundColor: "hsl(var(--popover))", border: "1px solid hsl(var(--border))", borderRadius: "0.8rem", color: "hsl(var(--popover-foreground))" }}
                       />
                       {getVisibleCategories().map((category, index, array) => (
-                        <Bar key={category} dataKey={category} stackId="presence" barSize={46} maxBarSize={46} fill={FAIXA_COLORS[category] || "hsl(var(--primary))"} name={category} radius={index === array.length - 1 ? [7, 7, 0, 0] : [0, 0, 0, 0]} />
+                        <Bar key={category} dataKey={category} barSize={46} maxBarSize={46} fill={FAIXA_COLORS[category] || "hsl(var(--primary))"} name={category} radius={[4, 4, 0, 0]} />
                       ))}
                     </BarChart>
                   </ResponsiveContainer>
@@ -674,7 +645,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                       <CardTitle className="flex items-center gap-2 text-lg font-semibold"><Award className="h-4 w-4 text-primary" />Insights rápidos</CardTitle>
                       <p className="text-xs text-muted-foreground">Leituras automáticas dos dados atuais.</p>
                     </CardHeader>
-                    <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-10 pt-0 scrollbar-none">
+                    <CardContent className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-16 pt-0 scrollbar-none">
                       <div className="rounded-2xl bg-secondary/75 p-4">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-medium text-muted-foreground">Faixa com melhor presença</span>
@@ -713,7 +684,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                       <CardTitle className="flex items-center gap-2 text-lg font-semibold"><BookOpen className="h-4 w-4 text-primary" />Orações e palavras</CardTitle>
                       <p className="text-xs text-muted-foreground">Participação ativa e temas recentes.</p>
                     </CardHeader>
-                    <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-10 pt-0">
+                    <CardContent className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-16 pt-0">
                       <section className="flex min-h-0 flex-1 flex-col rounded-2xl border border-border/60 bg-background/50 p-3">
                         <div className="mb-2 flex items-center justify-between">
                           <p className="text-[11px] font-medium text-muted-foreground">Quem mais orou</p>
@@ -767,7 +738,7 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                       </div>
                       <p className="text-xs text-muted-foreground">Média de presentes comparada ao total cadastrado. Período: {PERIODO_LABEL[periodoRapido]}.</p>
                     </CardHeader>
-                    <CardContent className="min-h-0 flex-1 overflow-y-auto px-4 pb-10 pt-0 scrollbar-none">
+                    <CardContent className="min-h-0 flex-1 overflow-y-auto px-4 pb-16 pt-0 scrollbar-none">
                       {stats.mediaPorFaixa.length ? (
                         <div className="space-y-3">
                           {stats.mediaPorFaixa.map((item) => {
@@ -1234,38 +1205,6 @@ export default function EstatisticasReunioes({ __forceMobile, __forceDesktop }: 
                 <p className="text-[10px] text-muted-foreground">
                   Período: {PERIODO_LABEL[periodoRapido]}.
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-sm font-semibold mb-2 block">Período Inicial</label>
-                    <Select value={avgStartPeriod} onValueChange={setAvgStartPeriod}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o início" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Array.from(new Set(availableDates.map(d => `${d.year}-${d.month}`))).map(date => (
-                          <SelectItem key={date} value={date}>
-                            {formatMonth(date)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div>
-                    <label className="text-sm font-semibold mb-2 block">Período Final</label>
-                    <Select value={avgEndPeriod} onValueChange={setAvgEndPeriod}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Selecione o fim" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Array.from(new Set(availableDates.map(d => `${d.year}-${d.month}`))).map(date => (
-                          <SelectItem key={date} value={date}>
-                            {formatMonth(date)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
               </div>
               <ResponsiveContainer width="100%" height={300}>
                 <BarChart data={stats.mediaPorFaixa}>
